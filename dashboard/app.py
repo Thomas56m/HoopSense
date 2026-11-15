@@ -121,7 +121,7 @@ def etiqueta_estado(r):
     return '<span class="tag">sin datos de red: valores aproximados</span>'
 
 
-def pagina(lista, resumen, refs_nba, jugador=None):
+def pagina(lista, resumen, refs_nba, jugador=None, auto=None):
     e = html.escape
     d = refs_nba["datos"]
     tiradores = sorted(k for k in resumen.claves())
@@ -173,15 +173,17 @@ def pagina(lista, resumen, refs_nba, jugador=None):
                      'para generar dataset/features/*_tiros.csv.</td></tr>')
 
     refrescar = "/?" + urlencode({"jugador": sel or "", "refrescar": "1"})
+    recarga = f'<meta http-equiv="refresh" content="{int(auto)}">' if auto else ""
+    oculto = f'<input type="hidden" name="auto" value="{int(auto)}">' if auto else ""
     return f"""<!DOCTYPE html><html lang="es"><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1"><title>HoopSense · tablero</title>
+<meta name="viewport" content="width=device-width,initial-scale=1"><title>HoopSense · tablero</title>{recarga}
 <style>{CSS}</style></head><body>
 <header><h1>HoopSense · tablero del entrenador</h1>
 <p>{len(lista)} tiros · {len(tiradores)} jugadores · desviaciones z contra los tiros anotados de cada jugador</p></header>
 <main><div class="cards">{''.join(tarjetas)}</div>
 <form method="get" action="/"><label for="j">Jugador</label>
 <select id="j" name="jugador" onchange="this.form.submit()">{''.join(opciones)}</select>
-<noscript><button>Filtrar</button></noscript>
+{oculto}<noscript><button>Filtrar</button></noscript>
 <a href="{e(refrescar)}">Actualizar referencias NBA</a></form>
 <table><thead><tr><th>Tiro</th><th>Jugador</th><th>Resultado</th><th>Probabilidad</th>
 <th>Top 3 desviaciones |z|</th></tr></thead><tbody>{''.join(filas)}</tbody></table>
@@ -201,6 +203,8 @@ def crear_manejador(patron, sin_red):
                 return
             q = parse_qs(u.query)
             jugador = (q.get("jugador") or [""])[0] or None
+            auto = (q.get("auto") or [""])[0]
+            auto = int(auto) if auto.isdigit() and 1 <= int(auto) <= 600 else None
             forzar = (q.get("refrescar") or ["0"])[0] == "1" and not sin_red
             if sin_red:
                 refs = scraper.obtener_referencias(
@@ -208,7 +212,7 @@ def crear_manejador(patron, sin_red):
             else:
                 refs = scraper.obtener_referencias(forzar=forzar)
             _, resumen, lista = cargar(patron)
-            cuerpo = pagina(lista, resumen, refs, jugador).encode("utf-8")
+            cuerpo = pagina(lista, resumen, refs, jugador, auto).encode("utf-8")
             self.send_response(200)
             self.send_header("Content-Type", "text/html; charset=utf-8")
             self.send_header("Content-Length", str(len(cuerpo)))
