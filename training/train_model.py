@@ -214,6 +214,23 @@ def firmware_prob(X, m):
     return np.array([ref.infer([int(v) for v in fila], m) for fila in X]) / 100.0
 
 
+def huella(ruta):
+    import hashlib
+    with open(ruta, "rb") as f:
+        return hashlib.sha256(f.read()).hexdigest()[:16]
+
+
+def guardar_float(W1, b1, W2, b2, a, ruta_model_json):
+    """Guarda los pesos float32 (ya plegados) y la partición usada, para training/evaluar.py."""
+    d = {"W1": np.asarray(W1).tolist(), "b1": np.asarray(b1).tolist(),
+         "W2": np.asarray(W2).tolist(), "b2": float(b2),
+         "particion": {"seed": a.seed, "frac_prueba": a.frac_prueba, "tirador_prueba": a.tirador_prueba,
+                       "csv": a.csv},
+         "demo_mix": a.demo_mix, "model_json": huella(ruta_model_json)}
+    with open(os.path.join(HERE, "modelo_float.json"), "w") as f:
+        json.dump(d, f)
+
+
 # ---------------------------------------------------------------- principal
 
 def main():
@@ -301,7 +318,9 @@ def main():
         f.write(f"/* generado por training/train_model.py ({origen}). No editar a mano. */\n" + lineas[1])
     with open(os.path.join(ROOT, "pc", "model.json"), "w") as f:
         json.dump(m, f)
-    print(f"Escritos: firmware/hoopsense/model_weights.h, pc/model.json, training/hoopsense_int8.tflite")
+    guardar_float(W1, b1, W2, b2, a, os.path.join(ROOT, "pc", "model.json"))
+    print(f"Escritos: firmware/hoopsense/model_weights.h, pc/model.json, training/hoopsense_int8.tflite,"
+          f" training/modelo_float.json")
     print("Siguiente: python pc/selftest.py  (comprueba que el C y Python siguen dando lo mismo)")
 
 
