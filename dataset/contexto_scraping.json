@@ -1,0 +1,29 @@
+{
+  "esquema": 1,
+  "version": 2,
+  "generado": "2026-11-15T22:41:00+00:00",
+  "obtenido": "2026-11-15T22:40:56+00:00",
+  "estado_origen": "red",
+  "fuente": "Basketball-Reference, League Averages - Per Game",
+  "url": "https://www.basketball-reference.com/leagues/NBA_stats_per_game.html",
+  "datos": {
+    "temporada": "2026-27",
+    "fg_pct": 0.458,
+    "ft_pct": 0.782,
+    "fg3_pct": 0.352,
+    "fg2_pct": null
+  },
+  "sha256": "d7a5646ea6ae159c1bcca097bd49a6e6cba5adfcf7d2cc6a1553da7d3d249028",
+  "historial": [
+    {
+      "version": 1,
+      "generado": "2026-11-15T20:35:22+00:00",
+      "sha256": "c6481f981aaa56e3f1f7188b0144704cda12697e27f44a2df1ebc032a16759ee"
+    },
+    {
+      "version": 2,
+      "generado": "2026-11-15T22:41:00+00:00",
+      "sha256": "d7a5646ea6ae159c1bcca097bd49a6e6cba5adfcf7d2cc6a1553da7d3d249028"
+    }
+  ]
+}

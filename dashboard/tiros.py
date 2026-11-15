@@ -137,6 +137,50 @@ def top_desviaciones(tiro, ref, k=3):
     return [item for _, item in h.top()]
 
 
+# ---------------------------------------------------------------- top K tiros de la sesión
+
+ANGULOS = ["codo_carga", "codo_salida", "rodilla_min", "tronco", "angulo_salida"]
+_IDX_ANGULOS = [CARACTERISTICAS.index(c) for c in ANGULOS]
+PESO_PROB = 0.6
+PESO_ESTABILIDAD = 0.4
+ESTABILIDAD_NEUTRA = 0.5
+
+
+def estabilidad_angular(tiro, ref):
+    """1 / (1 + promedio de |z| de los cinco ángulos). Vale 1 si el tiro repite exactamente
+    la media de los tiros anotados del jugador y baja hacia 0 a medida que se aleja.
+    Devuelve None si el jugador no tiene referencia."""
+    if ref is None:
+        return None
+    zs = puntajes_z(tiro, ref)
+    media_abs = sum(abs(zs[j][1]) for j in _IDX_ANGULOS) / len(_IDX_ANGULOS)
+    return 1.0 / (1.0 + media_abs)
+
+
+def puntaje_tiro(tiro, ref):
+    """0,6 × probabilidad del modelo (0-1) + 0,4 × estabilidad angular.
+    Sin referencia se usa una estabilidad neutra de 0,5. Sin probabilidad devuelve None."""
+    if tiro.prob is None:
+        return None
+    est = estabilidad_angular(tiro, ref)
+    return PESO_PROB * tiro.prob / 100 + PESO_ESTABILIDAD * (ESTABILIDAD_NEUTRA if est is None else est)
+
+
+def top_k_tiros(tiros, refs, k=5):
+    """Los k tiros de mayor puntaje con un montículo mínimo de tamaño k.
+
+    Recorrer n tiros cuesta O(n log k) en tiempo y O(k) en memoria; ordenar la salida,
+    O(k log k). refs es la TablaHash tirador -> Referencia (consulta O(1) promedio).
+    Devuelve [(puntaje, tiro, estabilidad), ...] de mayor a menor."""
+    h = MonticuloK(k)
+    for t in tiros:
+        ref = refs.buscar(t.tirador)
+        p = puntaje_tiro(t, ref)
+        if p is not None:
+            h.insertar(p, (t, estabilidad_angular(t, ref)))
+    return [(p, t, est) for p, (t, est) in h.top()]
+
+
 def main(rutas):
     tabla = indexar(rutas)
     refs = referencias_por_tirador(tabla)

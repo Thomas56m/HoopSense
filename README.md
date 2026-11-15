@@ -13,7 +13,7 @@ Proyecto integrador, Universidad Santo Tomás, Tunja. Mac: Thomas (visión, data
 | 1. El Arduino responde | Firmware, protocolo serial, tiros simulados de punta a punta | Listo. `send_fake_shots.py` sin tiros perdidos; `selftest.py` da OK en sus 4 casos |
 | 2. Video a paquetes | `vision_extract.py` con MediaPipe y YOLOv8s, escala 1/128, video de control | Listo con la serie `S01_serie01` (10 tiros) |
 | 3. Tiros reales en la placa | Etiquetado doble con kappa, `.bin` reproducido en el Nano y comparado con Python | Herramientas listas. Falta volver a etiquetar S01 (todas las etiquetas quedaron en 1) y grabar los 200 a 300 tiros definitivos |
-| 4. Tablero | Tabla hash y montículo hechos a mano, scraper con caché de 24 h, web local | Listo, 45 pruebas |
+| 4. Tablero | Tabla hash y montículo hechos a mano, scraper con caché de 24 h y JSON versionado, comparativa por zona y top 5 de tiros, web local | Listo, 71 pruebas |
 | 5. Mediciones | Flash/SRAM, latencia, energía por inferencia | Memoria medida. Latencia y energía tienen scripts y pruebas; falta correrlos en la placa |
 
 Números verificados en macOS con `arduino-cli compile --fqbn arduino:avr:nano` y `avr-size`:
@@ -57,8 +57,9 @@ training/
   evaluar.py                 exactitud, F1, AUC, matriz de confusión, líneas base y ventana post-salida
 dashboard/
   tabla_hash.py, monticulo3.py   estructuras hechas a mano (sin dict ni heapq)
-  tiros.py                       carga los CSV y calcula el top 3 de |z|
-  scraper.py                     FG% y FT% de la NBA (Basketball-Reference), caché de 24 h
+  tiros.py                       carga los CSV, top 3 de |z| y top 5 de tiros (montículo)
+  scraper.py                     FT%, 2P%, 3P% y FG% de la NBA, caché de 24 h y dataset/contexto_scraping.json
+  test_scraping_estructuras.py   pruebas de R5 y R6 (26)
   app.py                         tablero web en http://127.0.0.1:8080
 dataset/
   raw/        videos .mov (no van a git) y CSV de etiquetas
@@ -289,11 +290,15 @@ El sketch `firmware/energia/energia.ino` alterna 5 s en reposo y 5 s de inferenc
 ### 8. Tablero
 
 ```bash
-python dashboard/scraper.py          # FG% y FT% de la NBA; usa la caché si tiene menos de 24 h
+python dashboard/scraper.py               # usa la caché si tiene menos de 24 h
+python dashboard/scraper.py --actualizar  # descarga y versiona dataset/contexto_scraping.json
+python dashboard/scraper.py --resumen     # benchmarks por zona, sin red
 python dashboard/app.py              # http://127.0.0.1:8080
 ```
 
 Filtra por jugador, muestra el % de acierto contra el FT% de la NBA y, para cada tiro, la probabilidad y las 3 características con mayor |z| frente a los tiros anotados del mismo jugador. Si no hay red usa la última caché, y si nunca se descargó, valores aproximados marcados como tales. `dashboard/cache_referencias.json` va en git para que el demo funcione sin internet.
+
+Cada descarga también queda en `dataset/contexto_scraping.json`: versión, fecha ISO, URL y huella SHA-256 de los datos (si alguien los cambia a mano, se descarta). Si no hay red ni caché, el tablero usa ese archivo antes que los valores aproximados. Los porcentajes se cargan por zona en la `TablaHash` (tiro libre → FT%, media distancia → 2P%, triple → 3P%) y la tarjeta **Comparativa por zona** los consulta en O(1) promedio para el jugador elegido. **Top 5 tiros de la sesión** usa `MonticuloK(5)`: recorre los n tiros en O(n log 5) con memoria O(5) y ordena la salida en O(5 log 5). El puntaje es 0,6 × probabilidad del modelo + 0,4 × estabilidad angular, con estabilidad = 1 / (1 + media de |z| de los cinco ángulos).
 
 ## Pendiente para la entrega
 
