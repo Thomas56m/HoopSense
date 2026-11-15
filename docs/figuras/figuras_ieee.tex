@@ -1,0 +1,40 @@
+% Figures for the HoopSense IEEE paper (IEEEtran). Requires \usepackage{graphicx} in the preamble.
+% Files live in docs/figuras/; in Overleaf, upload them and adjust the path if needed.
+
+\begin{figure*}[t]
+  \centering
+  \includegraphics[width=\textwidth]{figuras/fig1_arquitectura_sistema.pdf}
+  \caption{End-to-end edge AI pipeline of HoopSense. Stage~1 (host PC) resamples the side-camera
+  video to 30~frames/s, extracts the elbow, knee and trunk angles and the wrist height with
+  MediaPipe Pose, tracks the ball with YOLOv8, scales positions to 1/128 of the player's height and
+  sends one 8-byte packet per frame over UART at 115{,}200~baud. Stage~2 (ATmega328P at 16~MHz)
+  validates each packet, keeps a 40-frame ring buffer with a monotonic min-deque, detects the
+  ball release (ball--wrist separation above 20 units), computes eight features five frames
+  (167~ms) later using integer arithmetic and an arctangent look-up table, and runs an int8
+  8-8-1 MLP stored in program memory. The per-shot reply feeds the coach dashboard, which ranks
+  the three largest $|z|$ deviations with a hand-built hash table and a size-3 min-heap.}
+  \label{fig:architecture}
+\end{figure*}
+
+\begin{figure*}[t]
+  \centering
+  \includegraphics[width=\textwidth]{figuras/fig2_esquema_hardware.pdf}
+  \caption{Hardware interconnection. The HD44780 LCD runs in 4-bit mode on D2--D5, D11 and D12,
+  leaving A4/A5 free for the I$^2$C bus of the INA219 current sensor (address 0x40). For the
+  energy benchmark, an external 7--9~V supply feeds the Nano's VIN pin through the INA219 shunt
+  (VIN+ $\rightarrow$ VIN$-$) with a common ground, while the USB link carries only the UART data.}
+  \label{fig:hardware}
+\end{figure*}
+
+% Fig. 3 is sized for one column (3.5 in). For a full-width version, change figure -> figure*
+% and width=\columnwidth -> width=0.6\textwidth.
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=\columnwidth]{figuras/fig3_jerarquia_recursos.pdf}
+  \caption{Measured static memory footprint on the ATmega328P (Arduino Nano, 30{,}720~B of
+  usable Flash and 2{,}048~B of SRAM), obtained with \texttt{avr-size} on the
+  \texttt{arduino-cli} build. The inference firmware uses 6{,}884~B of Flash (22.4\%) and
+  699~B of SRAM (34.1\%); the INA219 benchmark firmware uses 6{,}386~B (20.8\%) and 426~B
+  (20.8\%). The shaded region marks the 30--80\% utilization band.}
+  \label{fig:resources}
+\end{figure}

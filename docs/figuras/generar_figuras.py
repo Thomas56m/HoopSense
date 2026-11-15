@@ -1,0 +1,339 @@
+"""Figuras del paper IEEE de HoopSense (fig1, fig2, fig3) en PDF vectorial y PNG a 300 DPI.
+
+    python docs/figuras/generar_figuras.py            # escribe en docs/figuras/
+
+Tipografía: TeX Gyre Termes (clon de Times, como IEEEtran) si está instalada; si no, la serif
+por defecto. Las fuentes se incrustan como TrueType en el PDF (pdf.fonttype 42).
+Todo el contenido refleja el código del repo: si cambia el firmware, se regenera aquí.
+"""
+import os
+import sys
+
+import matplotlib
+matplotlib.use("Agg")
+import matplotlib.pyplot as plt                        # noqa: E402
+from matplotlib import font_manager                    # noqa: E402
+from matplotlib.patches import FancyBboxPatch, Rectangle, FancyArrowPatch  # noqa: E402
+
+SALIDA = os.path.dirname(os.path.abspath(__file__))
+
+FAMILIAS = [f.name for f in font_manager.fontManager.ttflist]
+SERIF = next((f for f in ("TeX Gyre Termes", "Times New Roman", "Liberation Serif", "DejaVu Serif")
+              if f in FAMILIAS), "serif")
+plt.rcParams.update({
+    "font.family": SERIF, "font.size": 8, "pdf.fonttype": 42, "ps.fonttype": 42,
+    "mathtext.fontset": "stix", "axes.linewidth": 0.6, "savefig.facecolor": "white",
+})
+
+TINTA, TINTA2, GRIS, LINEA = "#111111", "#4a4a4a", "#8c8c8c", "#333333"
+AZUL, AZUL_F, AZUL_B = "#2a78d6", "#eef4fc", "#9ec5f4"
+NARANJA, NARANJA_F, NARANJA_B = "#eb6834", "#fdf1eb", "#f3b394"
+VERDE_F, VERDE_B = "#eef7f2", "#93cdb3"
+
+
+def guardar(fig, nombre):
+    for ext, kw in (("pdf", {}), ("png", {"dpi": 300})):
+        fig.savefig(os.path.join(SALIDA, f"{nombre}.{ext}"), bbox_inches="tight", pad_inches=0.03, **kw)
+    plt.close(fig)
+
+
+def lienzo(ancho, alto):
+    fig = plt.figure(figsize=(ancho, alto))
+    ax = fig.add_axes([0, 0, 1, 1])
+    ax.set_xlim(0, ancho)
+    ax.set_ylim(0, alto)
+    ax.axis("off")
+    return fig, ax
+
+
+def caja(ax, x, y, w, h, titulo, lineas=(), borde=LINEA, relleno="white", fs=7.0, lw=0.8):
+    ax.add_patch(FancyBboxPatch((x, y), w, h, boxstyle="round,pad=0,rounding_size=0.05",
+                                linewidth=lw, edgecolor=borde, facecolor=relleno, zorder=2))
+    n = 1 + len(lineas)
+    paso = 0.13
+    y0 = y + h / 2 + (n - 1) * paso / 2
+    ax.text(x + w / 2, y0, titulo, ha="center", va="center", fontsize=fs, weight="bold",
+            color=TINTA, zorder=3)
+    for i, l in enumerate(lineas):
+        ax.text(x + w / 2, y0 - (i + 1) * paso, l, ha="center", va="center", fontsize=fs - 0.6,
+                color=TINTA2, zorder=3)
+
+
+def flecha(ax, p0, p1, color=LINEA, lw=0.9, estilo="-|>", ls="-", rad=0.0, z=4):
+    ax.add_patch(FancyArrowPatch(p0, p1, arrowstyle=estilo, mutation_scale=7, color=color, lw=lw,
+                                 linestyle=ls, connectionstyle=f"arc3,rad={rad}", zorder=z,
+                                 shrinkA=0, shrinkB=0))
+
+
+def poli(ax, pts, color=LINEA, lw=0.9, flecha_final=True, ls="-"):
+    for a, b in zip(pts[:-2], pts[1:-1]):
+        ax.plot([a[0], b[0]], [a[1], b[1]], color=color, lw=lw, ls=ls, zorder=4, solid_capstyle="butt")
+    if flecha_final:
+        flecha(ax, pts[-2], pts[-1], color=color, lw=lw, ls=ls)
+    else:
+        ax.plot([pts[-2][0], pts[-1][0]], [pts[-2][1], pts[-1][1]], color=color, lw=lw, ls=ls, zorder=4)
+
+
+# ============================================================ fig1: arquitectura
+
+def fig1():
+    W, H = 7.16, 4.05
+    fig, ax = lienzo(W, H)
+
+    # --- Etapa 1
+    s1 = (0.05, 1.98, W - 0.10, 2.02)
+    ax.add_patch(FancyBboxPatch(s1[:2], s1[2], s1[3], boxstyle="round,pad=0,rounding_size=0.08",
+                                lw=0.8, ec=AZUL_B, fc=AZUL_F, zorder=1))
+    ax.text(0.16, 3.86, "Stage 1  |  Host PC: acquisition, feature extraction and coaching context",
+            fontsize=8.2, weight="bold", color=AZUL, va="center")
+
+    bw, bh, gap, x0 = 1.24, 0.66, 0.17, 0.18
+    ya = 2.98
+    fila_a = [
+        ("Side camera", ["1080p, resampled", "to 30 fps (33.3 ms)"]),
+        ("Pose estimation", ["MediaPipe Pose", "elbow, knee, trunk, wrist"]),
+        ("Ball detection", ["YOLOv8 (COCO cls. 32)", "+ gated tracker: x, y"]),
+        ("Body-scale units", ["1/128 of player height", "(2 s still calibration)"]),
+        ("Packet framer", ["8 B/frame, 0xFF + XOR", "UART 115,200 baud"]),
+    ]
+    xs_a = [x0 + i * (bw + gap) for i in range(5)]
+    for x, (t, l) in zip(xs_a, fila_a):
+        caja(ax, x, ya, bw, bh, t, l, borde=AZUL, relleno="white")
+    for i in range(4):
+        flecha(ax, (xs_a[i] + bw, ya + bh / 2), (xs_a[i + 1], ya + bh / 2))
+
+    yb = 2.12
+    fila_b = [
+        ("Web scraper", ["NBA FG%, FT% averages", "robots.txt, 1 req/day", "JSON cache, 24 h TTL"]),
+        ("Hash table", ["FNV-1a, separate chaining", "O(1) average lookup"]),
+        ("Min-heap, K = 3", ["top-3 |z| deviations", "O(log K) insertion"]),
+        ("Coach dashboard", ["http.server, port 8080", "z-scores vs. NBA FT%"]),
+    ]
+    xs_b = [x0 + i * (bw + gap) for i in range(4)]
+    for x, (t, l) in zip(xs_b, fila_b):
+        caja(ax, x, yb, bw, bh, t, l, borde=AZUL, relleno="white")
+    for i in range(3):
+        flecha(ax, (xs_b[i] + bw, yb + bh / 2), (xs_b[i + 1], yb + bh / 2))
+
+    # --- Etapa 2
+    s2 = (0.05, 0.05, W - 0.10, 1.48)
+    ax.add_patch(FancyBboxPatch(s2[:2], s2[2], s2[3], boxstyle="round,pad=0,rounding_size=0.08",
+                                lw=0.8, ec=NARANJA_B, fc=NARANJA_F, zorder=1))
+    ax.text(0.16, 0.19, "Stage 2  |  Edge node: ATmega328P @ 16 MHz (Arduino Nano), integer-only",
+            fontsize=8.2, weight="bold", color=NARANJA, va="center")
+
+    cw, cg, yc, ch = 1.02, 0.148, 0.42, 0.78
+    fila_c = [
+        ("UART parser", ["0xFF sync byte", "XOR check, drop bad"]),
+        ("Ring buffer", ["W = 40 frames (1.33 s)", "+ monotonic min-deque"]),
+        ("Release detector", ["ball–wrist > 20 u", "then 5 frames (167 ms)"]),
+        ("8 features", ["integer arithmetic", "atan LUT, no floats"]),
+        ("MLP 8-8-1, int8", ["81 params in PROGMEM", "fixed-point requant."]),
+        ("Outputs", ["R,prob,f0..f7,us", "LCD 16x2 (HD44780)"]),
+    ]
+    xs_c = [x0 + i * (cw + cg) for i in range(6)]
+    for x, (t, l) in zip(xs_c, fila_c):
+        caja(ax, x, yc, cw, ch, t, l, borde=NARANJA, relleno="white", fs=6.9)
+    for i in range(5):
+        flecha(ax, (xs_c[i] + cw, yc + ch / 2), (xs_c[i + 1], yc + ch / 2))
+
+    # --- enlaces entre etapas
+    # paquetes: Packet framer -> UART parser (línea continua)
+    xf = xs_a[4] + bw / 2 - 0.25
+    xu = xs_c[0] + cw / 2
+    poli(ax, [(xf, ya), (xf, 1.80), (xu, 1.80), (xu, yc + ch)], color=TINTA, lw=1.0)
+    ax.text(3.2, 1.84, "8-byte frame packets, 30 frames/s (USB–UART, 115,200 baud)",
+            fontsize=6.6, ha="center", va="bottom", color=TINTA)
+    # respuestas: Outputs -> dashboard (línea discontinua, entra por la derecha)
+    xo = xs_c[5] + cw - 0.15
+    yd = yb + bh / 2
+    poli(ax, [(xo, yc + ch), (xo, yd), (xs_b[3] + bw, yd)], color=TINTA, lw=1.0, ls=(0, (3, 2)))
+    ax.text(xo - 0.07, 1.64, "per-shot reply: R,prob,f0..f7,us", fontsize=6.6, ha="right", va="center",
+            color=TINTA)
+
+    guardar(fig, "fig1_arquitectura_sistema")
+
+
+# ============================================================ fig2: hardware
+
+def pin(ax, x, y, nombre, lado, fs=6.6, color=TINTA):
+    """Pin en el borde de un bloque. lado="izq": borde izquierdo (texto hacia dentro, a la derecha);
+    lado="der": borde derecho (texto hacia dentro, a la izquierda)."""
+    ha = "left" if lado == "izq" else "right"
+    ax.text(x + (0.05 if lado == "izq" else -0.05), y, nombre, ha=ha, va="center", fontsize=fs, color=color,
+            family="DejaVu Sans Mono" if "DejaVu Sans Mono" in FAMILIAS else None)
+    ax.plot([x], [y], marker="o", ms=2.2, color=LINEA, zorder=5)
+
+
+def tierra(ax, x, y):
+    ax.plot([x, x], [y, y - 0.07], color=LINEA, lw=0.8)
+    for i, w in enumerate((0.10, 0.065, 0.03)):
+        ax.plot([x - w / 2, x + w / 2], [y - 0.07 - i * 0.03] * 2, color=LINEA, lw=0.8)
+
+
+def etiqueta_red(ax, x, y, texto, lado="der"):
+    ha = "left" if lado == "der" else "right"
+    ax.text(x + (0.03 if lado == "der" else -0.03), y, texto, ha=ha, va="center", fontsize=6.4,
+            weight="bold", color=TINTA,
+            bbox=dict(boxstyle="round,pad=0.12", fc="white", ec=GRIS, lw=0.5))
+
+
+def resistencia(ax, x0, x1, y, texto):
+    xm = (x0 + x1) / 2
+    ax.plot([x0, xm - 0.14], [y, y], color=LINEA, lw=0.8)
+    ax.plot([xm + 0.14, x1], [y, y], color=LINEA, lw=0.8)
+    ax.add_patch(Rectangle((xm - 0.14, y - 0.035), 0.28, 0.07, fc="white", ec=LINEA, lw=0.8, zorder=5))
+    ax.text(xm, y + 0.07, texto, ha="center", va="bottom", fontsize=6.0, color=TINTA2)
+
+
+def fig2():
+    W, H = 7.16, 4.25
+    fig, ax = lienzo(W, H)
+
+    # ---------- LCD (izquierda)
+    lx, lw_, ly0, ly1 = 0.30, 0.95, 0.55, 3.95
+    ax.add_patch(Rectangle((lx, ly0), lw_, ly1 - ly0, fc=VERDE_F, ec=VERDE_B, lw=0.9))
+    ax.text(lx + lw_ / 2, ly1 + 0.13, "LCD 16x2 (HD44780)", ha="center", fontsize=7.4, weight="bold")
+    ax.text(lx + lw_ / 2, ly1 + 0.0, "4-bit mode", ha="center", fontsize=6.4, color=TINTA2, va="top")
+    lcd = ["VSS", "VDD", "V0", "RS", "RW", "E", "D4", "D5", "D6", "D7", "A", "K"]
+    ys = {n: 3.62 - i * 0.26 for i, n in enumerate(lcd)}
+    xr = lx + lw_
+    for n in lcd:
+        pin(ax, xr, ys[n], n, "der")
+    ax.text(lx + 0.08, ly0 + 0.12, "D0–D3 n.c.", fontsize=5.9, color=GRIS)
+
+    # ---------- Nano (centro)
+    nx0, nx1, ny0, ny1 = 3.05, 4.25, 0.55, 3.95
+    ax.add_patch(Rectangle((nx0, ny0), nx1 - nx0, ny1 - ny0, fc=AZUL_F, ec=AZUL, lw=1.0))
+    ax.text((nx0 + nx1) / 2, ny1 + 0.13, "Arduino Nano", ha="center", fontsize=7.4, weight="bold")
+    ax.text((nx0 + nx1) / 2, ny1 + 0.0, "ATmega328P, 16 MHz, 5 V", ha="center", fontsize=6.4,
+            color=TINTA2, va="top")
+    nano_izq = {"RS": "D12", "E": "D11", "D4": "D5", "D5": "D4", "D6": "D3", "D7": "D2"}
+    for lcdpin, npin in nano_izq.items():
+        pin(ax, nx0, ys[lcdpin], npin, "izq")
+        ax.plot([xr, nx0], [ys[lcdpin]] * 2, color=LINEA, lw=0.8, zorder=3)
+    # pines de la derecha del Nano
+    pn = {"A4": 3.36, "A5": 3.10, "+5V": 2.58, "GND": 2.32, "VIN": 1.30}
+    for n, y in pn.items():
+        pin(ax, nx1, y, n, "der")
+    ax.text((nx0 + nx1) / 2, ny0 + 0.30, "USB", ha="center", fontsize=6.4, color=TINTA2)
+
+    # ---------- conexiones locales del LCD
+    # VSS, RW, K -> GND ; VDD -> +5V ; A -> 220 ohm -> +5V ; V0 -> potenciómetro
+    gx = xr + 0.55
+    for n in ("VSS", "RW", "K"):
+        ax.plot([xr, gx], [ys[n]] * 2, color=LINEA, lw=0.8)
+        tierra(ax, gx, ys[n])
+    ax.plot([xr, gx - 0.05], [ys["VDD"]] * 2, color=LINEA, lw=0.8)
+    etiqueta_red(ax, gx - 0.05, ys["VDD"], "+5V")
+    resistencia(ax, xr, xr + 0.75, ys["A"], "220 Ω")
+    etiqueta_red(ax, xr + 0.75, ys["A"], "+5V")
+    # potenciómetro en V0 (extremos con etiquetas de red, sin cruzar la fila de RS)
+    px = xr + 1.05
+    ax.plot([xr, px - 0.10], [ys["V0"]] * 2, color=LINEA, lw=0.8)
+    ax.add_patch(Rectangle((px - 0.035, ys["V0"] - 0.09), 0.07, 0.18, fc="white", ec=LINEA, lw=0.8, zorder=5))
+    flecha(ax, (px - 0.12, ys["V0"]), (px - 0.04, ys["V0"]), lw=0.8)
+    ax.plot([px, px, px + 0.08], [ys["V0"] + 0.09, ys["V0"] + 0.12, ys["V0"] + 0.12], color=LINEA, lw=0.8)
+    etiqueta_red(ax, px + 0.08, ys["V0"] + 0.12, "+5V")
+    ax.plot([px, px, px + 0.08], [ys["V0"] - 0.09, ys["V0"] - 0.12, ys["V0"] - 0.12], color=LINEA, lw=0.8)
+    etiqueta_red(ax, px + 0.08, ys["V0"] - 0.12, "GND")
+    ax.text(px - 0.14, ys["V0"] + 0.05, "10 kΩ pot.", fontsize=5.9, color=TINTA2, va="bottom", ha="right")
+
+    # ---------- INA219 (derecha)
+    ix0, ix1, iy0, iy1 = 5.35, 6.55, 1.72, 3.62
+    ax.add_patch(Rectangle((ix0, iy0), ix1 - ix0, iy1 - iy0, fc=NARANJA_F, ec=NARANJA, lw=1.0))
+    ax.text((ix0 + ix1) / 2, iy1 + 0.13, "INA219", ha="center", fontsize=7.4, weight="bold")
+    ax.text((ix0 + ix1) / 2, iy1 + 0.0, "I²C address 0x40", ha="center", fontsize=6.4, color=TINTA2, va="top")
+    ina_izq = {"SDA": 3.36, "SCL": 3.10, "VCC": 2.58, "GND": 2.32}
+    for n, y in ina_izq.items():
+        pin(ax, ix0, y, n, "izq")
+        ax.plot([nx1, ix0], [y, y], color=LINEA, lw=0.8, zorder=3)
+    ax.text((nx1 + ix0) / 2, 3.42, "I²C bus", fontsize=6.0, color=TINTA2, ha="center")
+    # VIN+ y VIN- abajo del INA219, con el shunt dentro
+    xvm, xvp = 5.62, 6.28          # VIN- a la izquierda (va al Nano), VIN+ a la derecha (viene de la fuente)
+    for n, x in (("VIN+", xvp), ("VIN−", xvm)):
+        ax.plot([x], [iy0], marker="o", ms=2.2, color=LINEA, zorder=5)
+        ax.text(x, iy0 + 0.08, n, ha="center", va="bottom", fontsize=6.6,
+                family="DejaVu Sans Mono" if "DejaVu Sans Mono" in FAMILIAS else None)
+    xm_, ysh = (xvp + xvm) / 2, iy0 + 0.33
+    ax.add_patch(Rectangle((xm_ - 0.13, ysh - 0.035), 0.26, 0.07, fc="white", ec=LINEA, lw=0.8, zorder=5))
+    ax.plot([xvm, xvm, xm_ - 0.13], [iy0 + 0.20, ysh, ysh], color=GRIS, lw=0.7)
+    ax.plot([xm_ + 0.13, xvp, xvp], [ysh, ysh, iy0 + 0.20], color=GRIS, lw=0.7)
+    ax.text(xm_, ysh + 0.07, "shunt 0.1 Ω", ha="center", va="bottom", fontsize=5.9, color=TINTA2)
+
+    # ---------- Fuente externa
+    fx0, fx1, fy0, fy1 = 5.30, 6.60, 0.50, 1.05
+    ax.add_patch(Rectangle((fx0, fy0), fx1 - fx0, fy1 - fy0, fc="white", ec=LINEA, lw=0.9))
+    ax.text((fx0 + fx1) / 2, (fy0 + fy1) / 2 + 0.05, "External DC supply", ha="center", fontsize=7.0, weight="bold")
+    ax.text((fx0 + fx1) / 2, (fy0 + fy1) / 2 - 0.12, "7–9 V", ha="center", fontsize=6.5, color=TINTA2)
+    # + -> VIN+
+    ax.plot([xvp, xvp], [fy1, iy0], color=NARANJA, lw=1.1)
+    ax.text(xvp - 0.05, fy1 + 0.08, "+", ha="right", fontsize=7.5, weight="bold", color=NARANJA)
+    # VIN- -> Nano VIN
+    ax.plot([xvm, xvm, 4.95], [iy0, 1.30, 1.30], color=NARANJA, lw=1.1)
+    flecha(ax, (4.95, 1.30), (nx1, 1.30), color=NARANJA, lw=1.1)
+    ax.text(4.70, 1.36, "load current", fontsize=6.0, color=NARANJA, ha="center", va="bottom")
+    # - -> GND común
+    ax.plot([fx1, fx1 + 0.22], [fy0 + 0.15] * 2, color=LINEA, lw=0.8)
+    ax.text(fx1 - 0.05, fy0 + 0.15, "−", ha="right", va="center", fontsize=8, weight="bold")
+    tierra(ax, fx1 + 0.22, fy0 + 0.15)
+    ax.text(fx1 + 0.22, fy0 - 0.03, "common\nGND", ha="center", va="top", fontsize=5.9, color=TINTA2)
+
+    # ---------- USB al PC
+    ux = (nx0 + nx1) / 2
+    ax.plot([ux, ux], [ny0, 0.30], color=LINEA, lw=1.0)
+    ax.add_patch(Rectangle((ux - 0.95, 0.02), 1.9, 0.28, fc="white", ec=LINEA, lw=0.9))
+    ax.text(ux, 0.16, "Host PC: USB–UART, 115,200 baud (data)", ha="center", va="center", fontsize=6.6)
+
+    # ---------- nota de pines libres
+    ax.text((xr + nx0) / 2 - 0.05, 0.86,
+            "LCD uses D2–D5, D11, D12 only;\nA4/A5 stay free for the I²C sensor.",
+            ha="center", va="center", fontsize=6.2, color=TINTA2, style="italic")
+
+    guardar(fig, "fig2_esquema_hardware")
+
+
+# ============================================================ fig3: recursos
+
+def fig3():
+    datos = [  # (recurso, firmware, usado, total)
+        ("Flash", "hoopsense.ino", 6884, 30720),
+        ("Flash", "energia.ino", 6386, 30720),
+        ("SRAM", "hoopsense.ino", 699, 2048),
+        ("SRAM", "energia.ino", 426, 2048),
+    ]
+    fig, ax = plt.subplots(figsize=(3.5, 2.05))
+    ax.axvspan(30, 80, color="#ececea", zorder=0, lw=0)
+    ax.text(55, 3.62, "30–80% utilization band", ha="center", va="bottom", fontsize=6.6, color=TINTA2)
+    ys = [3.0, 2.55, 1.15, 0.70]
+    colores = {"hoopsense.ino": AZUL, "energia.ino": NARANJA}
+    for y, (rec, fw, u, t) in zip(ys, datos):
+        p = 100 * u / t
+        ax.barh(y, p, height=0.36, color=colores[fw], zorder=2, lw=0)
+        ax.text(p + 1.2, y, f"{u:,} / {t:,} B ({p:.1f}%)",
+                va="center", fontsize=6.5, color=TINTA, zorder=3)
+    ax.set_yticks([2.775, 0.925])
+    ax.set_yticklabels(["Flash\n(.text + .data)", "SRAM\n(.data + .bss)"], fontsize=7)
+    ax.tick_params(axis="y", length=0)
+    ax.set_xlim(0, 100)
+    ax.set_ylim(0.3, 3.95)
+    ax.set_xticks([0, 20, 40, 60, 80, 100])
+    ax.set_xticklabels([f"{v}%" for v in (0, 20, 40, 60, 80, 100)], fontsize=6.8)
+    ax.xaxis.grid(True, color="#dddddb", lw=0.5, zorder=1)
+    ax.set_axisbelow(True)
+    for s in ("top", "right", "left"):
+        ax.spines[s].set_visible(False)
+    ax.set_xlabel("Utilization of ATmega328P resources (Nano: 30,720 B Flash, 2,048 B SRAM)", fontsize=6.8)
+    from matplotlib.patches import Patch
+    ax.legend(handles=[Patch(color=AZUL, label="hoopsense.ino (inference + LCD)"),
+                       Patch(color=NARANJA, label="energia.ino (INA219 benchmark)")],
+              loc="lower right", fontsize=6.2, frameon=False, bbox_to_anchor=(1.0, 1.06), ncol=1)
+    fig.tight_layout(pad=0.2)
+    guardar(fig, "fig3_jerarquia_recursos")
+
+
+if __name__ == "__main__":
+    fig1()
+    fig2()
+    fig3()
+    print("Figuras escritas en", SALIDA, "con", SERIF, file=sys.stderr)
