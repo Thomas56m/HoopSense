@@ -4,3 +4,4 @@ __pycache__/
 dataset/raw/
 dataset/raw/
 pc/models/
+dataset/control/
