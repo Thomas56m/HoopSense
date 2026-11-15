@@ -95,3 +95,7 @@ class MonticuloK:
 
     def __len__(self):
         return len(self._a)
+
+
+# Nombre usado en el resto del tablero y en el informe.
+MonticuloMinTopK = MonticuloK

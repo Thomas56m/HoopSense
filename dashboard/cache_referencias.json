@@ -1,0 +1,11 @@
+{
+  "obtenido": 1794707355.9392378,
+  "fuente": "Basketball-Reference, League Averages - Per Game",
+  "url": "https://www.basketball-reference.com/leagues/NBA_stats_per_game.html",
+  "datos": {
+    "temporada": "2026-27",
+    "fg_pct": 0.458,
+    "ft_pct": 0.782,
+    "fg3_pct": 0.351
+  }
+}
