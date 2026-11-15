@@ -1,0 +1,664 @@
+% HoopSense: IEEE Conference paper (IEEEtran). Compile with pdflatex (Overleaf: default settings).
+% Figures are expected in figuras/ next to this file (docs/figuras/ in the repository).
+% Cells marked [TBD] are measurements that have not been taken yet; replace them before submission.
+\documentclass[conference]{IEEEtran}
+\IEEEoverridecommandlockouts
+
+\usepackage{cite}
+\usepackage{amsmath,amssymb}
+\usepackage{graphicx}
+\usepackage{textcomp}
+\usepackage{xcolor}
+\usepackage{booktabs}
+\usepackage{array}
+\usepackage{url}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+
+\newcommand{\tbd}{\textcolor{red}{[TBD]}}
+\newcommand{\code}[1]{\texttt{#1}}
+
+\begin{document}
+
+\title{HoopSense: Early Shot-Outcome Prediction and Form Feedback\\
+on an 8-bit Microcontroller for Amateur Basketball Training}
+
+\author{
+\IEEEauthorblockN{Thomas Malaver}
+\IEEEauthorblockA{\textit{Data Engineering and Artificial Intelligence}\\
+\textit{Universidad Santo Tom\'as}\\
+Tunja, Colombia\\
+{[email]}}
+\and
+\IEEEauthorblockN{\'Angel [Surname]}
+\IEEEauthorblockA{\textit{Data Engineering and Artificial Intelligence}\\
+\textit{Universidad Santo Tom\'as}\\
+Tunja, Colombia\\
+{[email]}}
+}
+
+\maketitle
+
+\begin{abstract}
+Amateur and youth basketball programs rarely have the staff or the budget to give every player
+shot-by-shot feedback, and commercial shot-tracking systems rely on dedicated sensors or
+subscription software. HoopSense is a low-cost system that estimates whether a shot will go in
+shortly after the ball leaves the shooter's hand and reports which parts of the motion deviate
+most from the player's own made shots. A host PC runs MediaPipe Pose and YOLOv8 on a side-view
+camera and streams one 8-byte packet of body-scaled values per frame over UART at
+115{,}200~baud. An Arduino Nano (ATmega328P, 16~MHz, 2~KB SRAM) keeps a 40-frame
+ring buffer, detects the ball release, computes eight kinematic features with integer arithmetic
+only, and runs an int8 8-8-1 multilayer perceptron stored in Flash. The result goes to a 16$\times$2 LCD and to a coach dashboard built on a hand-written hash table
+and a size-3 min-heap. The inference firmware uses 6{,}884~B of Flash (22.4\%) and 699~B of SRAM (34.1\%).
+The C implementation reproduces a Python reference bit for bit, and the int8 model agrees with
+its float32 counterpart on 100.0\% of the test shots evaluated so far. Latency, energy and
+accuracy on the final real-shot dataset are reported as pending.
+\end{abstract}
+
+\begin{IEEEkeywords}
+Edge computing, TinyML, pose estimation, quantization, sports analytics, data structures
+\end{IEEEkeywords}
+
+% =====================================================================
+\section{Introduction}
+
+A basketball shot lasts about a second from release to rim, and the motion that decides it is
+even shorter. In a youth academy one coach supervises several players at once and cannot review
+every attempt frame by frame. Small technique differences matter: made and missed jump shots
+differ in measurable kinematic details~\cite{cabarkapa2022made}, shooting distance changes the
+release angle and the elbow and knee positions~\cite{cabarkapa2022distance}, and small changes in
+technique alter the flight of the ball~\cite{okazaki2015review}. Detecting those changes by eye,
+for every player and every attempt, does not scale.
+
+Commercial tools address part of the problem. Noah Basketball mounts a sensor about 13~ft above
+the basket, captures the ball 30 times per second and gives audible arc feedback after each
+shot~\cite{noah}. HomeCourt runs computer vision on an iPhone or iPad to track shots without extra
+hardware, with paid tiers for advanced analytics~\cite{homecourt}. Both target the ball rather
+than the body, and both depend on a dedicated installation or on recent mobile hardware.
+
+HoopSense explores a different point in the design space: a classroom-grade camera, an ordinary
+computer and an 8-bit microcontroller. The computer only perceives; the classification decision
+is taken on the microcontroller, which acts as an accelerator for the shot-outcome task. This
+paper makes four contributions:
+\begin{itemize}
+  \item A two-stage edge pipeline in which an ATmega328P detects the ball release, extracts eight
+  features and runs an int8 multilayer perceptron with integer arithmetic only
+  (Section~\ref{sec:system}).
+  \item A measured resource budget and a non-overdimensioning argument against smaller and larger
+  boards (Section~\ref{sec:hardware}).
+  \item A reproducible data protocol with dual blind labeling and Cohen's kappa, shooter-level
+  partitioning and a bit-exact C-versus-Python verification path (Section~\ref{sec:data}).
+  \item A coach dashboard built on hand-written data structures with stated complexity, fed by a
+  polite web scraper with a time-to-live cache (Section~\ref{sec:ds}).
+\end{itemize}
+
+% =====================================================================
+\section{Problem Statement}
+
+The biomechanics literature shows that shooting form is measurable and that it relates to
+outcome. Cabarkapa \textit{et al.} found differences between made and missed jump shots in male
+players, including the elbow height relative to body height~\cite{cabarkapa2022made}, and the
+same group showed that distance and proficiency modify release and lower-limb
+kinematics~\cite{cabarkapa2022distance}. A review of the jump shot reaches a similar
+conclusion~\cite{okazaki2015review}. What is missing in an amateur setting is a way to deliver
+that information on every attempt, while the player is still at the line.
+
+We therefore address the following question: \emph{how can a player receive, within a fraction
+of a second after release, an individual estimate of whether the shot will go in, together with
+the parts of the motion that deviate from their own successful shots, using hardware an academy
+can afford and without sending video to the cloud?} The constraints are a single side camera at
+30~frames/s, a microcontroller with 2~KB of SRAM and no floating-point unit, and a serial link to
+an ordinary laptop.
+
+% =====================================================================
+\section{Related Work}
+
+Shah and Romijnders trained recurrent networks on more than 20{,}000 NBA three-point attempts
+recorded with SportVU and predicted the outcome from ball positions only~\cite{shah2016}. Li and
+Hua combined an improved YOLOv5 detector with an OpenPose-based pose estimator to predict
+fixed-point shots~\cite{li2024}. Gowda \textit{et al.} used YOLOv5, pose landmarks and polynomial
+regression to estimate the release angle and predict free throws in real
+time~\cite{gowda2024}. Luo \textit{et al.} built a free-throw posture analysis system with
+YOLOv5, CBAM and OpenPose and reported 71\% accuracy using keyframe limb angles~\cite{luo2024}.
+
+These works focus on prediction accuracy on desktop or server hardware. None of them reports the
+memory, latency or energy of running the classifier on an embedded device, and none returns
+form corrections against the player's own baseline. On the embedded side, TinyML work has shown
+that neural networks can run on microcontrollers~\cite{warden2019,david2021}, and
+integer-arithmetic-only quantization makes inference practical without a floating-point
+unit~\cite{jacob2018}. HoopSense sits at the intersection: a vision front end on the host and a
+fully integer classifier on an 8-bit device with 2~KB of SRAM, measured with the resource metrics
+that the embedded literature asks for.
+
+% =====================================================================
+\section{Proposed System}
+\label{sec:system}
+
+Fig.~\ref{fig:architecture} shows the end-to-end pipeline. It follows an extract-transform-load
+pattern split across two stages.
+
+\begin{figure*}[t]
+  \centering
+  \includegraphics[width=\textwidth]{figuras/fig1_arquitectura_sistema.pdf}
+  \caption{End-to-end edge AI pipeline of HoopSense. Stage~1 (host PC) resamples the side-camera
+  video to 30~frames/s, extracts the elbow, knee and trunk angles and the wrist height with
+  MediaPipe Pose, tracks the ball with YOLOv8, scales positions to 1/128 of the player's height and
+  sends one 8-byte packet per frame over UART at 115{,}200~baud. Stage~2 (ATmega328P at 16~MHz)
+  validates each packet, keeps a 40-frame ring buffer with a monotonic min-deque, detects the
+  ball release (ball--wrist separation above 20 units), computes eight features five frames
+  (167~ms) later using integer arithmetic and an arctangent look-up table, and runs an int8
+  8-8-1 MLP stored in program memory. The per-shot reply feeds the coach dashboard, which ranks
+  the three largest $|z|$ deviations with a hand-built hash table and a size-3 min-heap.}
+  \label{fig:architecture}
+\end{figure*}
+
+\subsection{Stage 1: host PC (extract and transform)}
+
+An iPhone~11 on a tripod records the shooter from the side at 1080p and 60~frames/s; the host
+resamples the stream to 30~frames/s (33.3~ms per frame). MediaPipe Pose~\cite{lugaresi2019,
+bazarevsky2020} returns 33 body landmarks per frame, from which the host computes the elbow angle
+of the shooting arm, the knee angle and the trunk lean. A YOLOv8 detector~\cite{ultralytics,
+redmon2016} restricted to the COCO \emph{sports ball} class~\cite{lin2014} finds ball candidates,
+and a gated constant-velocity tracker keeps the candidate that follows the expected trajectory,
+predicting up to four missing frames. Offline extraction uses YOLOv8s with a confidence
+threshold of 0.10; the live demo uses the lighter YOLOv8n to sustain 30~frames/s.
+
+Positions are expressed in body units: during the first two seconds the shooter stands still,
+and the host takes the median nose-to-ankle distance as 128 units and the median ankle height as
+the floor. Wrist and ball heights are measured from that fixed floor, so the jump does not
+contaminate the ball velocity. Each frame becomes one 8-byte packet (Table~\ref{tab:packet}): a
+\code{0xFF} header, six values clamped to 0--254 so that the header can never appear in the data,
+and an XOR checksum. At 30~frames/s the stream is 240~B/s, about 2\% of the link capacity.
+
+\begin{table}[t]
+\caption{Per-frame packet sent from the host to the edge node}
+\label{tab:packet}
+\centering
+\begin{tabular}{@{}cll@{}}
+\toprule
+Byte & Content & Unit \\
+\midrule
+0 & Header \code{0xFF} & -- \\
+1 & Elbow angle (shooting arm) & degrees \\
+2 & Knee angle & degrees \\
+3 & Trunk lean & $128+$degrees \\
+4 & Wrist height above floor & 1/128 of height \\
+5 & Ball horizontal position & $128+$1/128 of height \\
+6 & Ball height above floor & 1/128 of height \\
+7 & XOR of bytes 1--6 & -- \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Stage 2: edge node (transform and decide)}
+
+The ATmega328P parses the byte stream, resynchronizes on the header and discards any packet whose
+checksum fails. Valid frames enter a 40-frame ring buffer (1.33~s). The release is declared when
+the ball-to-wrist separation crosses $\code{HS\_SEP\_THR}=20$ units from below. At that instant the
+node snapshots the minimum elbow angle (loading phase), the elbow angle at release, the minimum
+knee angle, the trunk lean and the wrist height; five frames later
+($\code{HS\_POST}=5$, 167~ms) it computes the release angle of the ball and its horizontal and
+vertical displacement. The release angle uses a 65-entry arctangent look-up table
+(\code{hs\_atan\_lut.h}), so no floating-point operation is executed anywhere in the firmware.
+
+The eight features feed an 8-8-1 multilayer perceptron with ReLU and 81 parameters. Weights and
+biases are int8 and int32 constants in \code{PROGMEM}; each layer accumulates in 32~bits and
+requantizes with a 16-bit multiplier and a right shift, and the output goes through a 256-entry
+sigmoid table that returns a probability from 0 to 100. The node then sends
+\code{R,prob,f0..f7,us} back to the host, where \code{us} is the time measured with
+\code{micros()} around the call that closes the shot, and shows the probability and the shot
+count on a 16$\times$2 LCD.
+
+\subsection{Context and feedback (load)}
+
+On the host, every shot is indexed together with its eight features. A reference is built from
+each player's own made shots, and the dashboard reports the three features with the largest
+standardized deviation $|z|$ (Section~\ref{sec:ds}). A web scraper adds the current NBA league
+averages for field-goal, three-point and free-throw percentage as context.
+
+% =====================================================================
+\section{Hardware Architecture and Non-Overdimensioning Analysis}
+\label{sec:hardware}
+
+\subsection{Target device}
+
+The Arduino Nano carries an ATmega328P, an 8-bit AVR RISC microcontroller with a Harvard
+architecture, 32 general-purpose 8-bit registers, a two-cycle hardware multiplier and a 16~MHz
+clock on the board~\cite{atmega328p}. It has a single core with no cache and no floating-point
+unit. Memory comprises 32~KB of Flash (30{,}720~B available to the sketch on the Nano, the rest
+being reserved for the bootloader), 2~KB of SRAM for data and stack, and 1~KB of EEPROM. The
+design uses the USART for the host link, the TWI (I$^2$C) bus for the INA219 current
+sensor~\cite{ina219}, six digital pins for the LCD in 4-bit mode and the timers for
+\code{micros()}.
+
+\subsection{Interconnection}
+
+Fig.~\ref{fig:hardware} gives the wiring. The HD44780-compatible LCD uses D12 (RS), D11 (E) and
+D5, D4, D3, D2 for data lines D4--D7, with RW tied to ground, so A4 and A5 stay free for the I$^2$C
+bus of the INA219 at address 0x40. For energy measurements the Nano is powered through its VIN pin
+from an external 7--9~V supply routed through the INA219 shunt, with a common ground; the USB link
+then carries only the UART data, and the on-board regulator, not the USB port, supplies the load.
+
+\begin{figure*}[t]
+  \centering
+  \includegraphics[width=\textwidth]{figuras/fig2_esquema_hardware.pdf}
+  \caption{Hardware interconnection. The HD44780 LCD runs in 4-bit mode on D2--D5, D11 and D12,
+  leaving A4/A5 free for the I$^2$C bus of the INA219 current sensor (address 0x40). For the
+  energy benchmark, an external 7--9~V supply feeds the Nano's VIN pin through the INA219 shunt
+  (VIN+ $\rightarrow$ VIN$-$) with a common ground, while the USB link carries only the UART data.}
+  \label{fig:hardware}
+\end{figure*}
+
+\subsection{Measured footprint}
+
+Both firmwares were compiled with \code{arduino-cli} for the \code{arduino:avr:nano} target and
+measured with \code{avr-size}, taking Flash as \code{.text}$+$\code{.data} and static SRAM as
+\code{.data}$+$\code{.bss} (Fig.~\ref{fig:resources}, Table~\ref{tab:memory}). The inference
+firmware uses 6{,}884~B of Flash (22.4\%) and 699~B of SRAM (34.1\%), leaving 1{,}349~B for the
+stack. Compiling the core alone with \code{avr-gcc -Os} shows where the bytes go: the model weights
+and the sigmoid table occupy 368~B of Flash and none of SRAM, the arctangent table 65~B, and the
+core state (ring buffer, two deques and packet buffer) 437~B of SRAM. These figures fall inside the
+ranges anticipated in the project proposal before any code was written (20--33\% of Flash and
+34--44\% of SRAM).
+
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=\columnwidth]{figuras/fig3_jerarquia_recursos.pdf}
+  \caption{Measured static memory footprint on the ATmega328P (Arduino Nano, 30{,}720~B of
+  usable Flash and 2{,}048~B of SRAM), obtained with \texttt{avr-size} on the
+  \texttt{arduino-cli} build. The shaded region marks the 30--80\% utilization band.}
+  \label{fig:resources}
+\end{figure}
+
+\subsection{Why this board}
+
+A smaller device does not fit. The ATtiny85 offers 8~KB of Flash and 512~B of
+SRAM~\cite{attiny85}; the core state alone needs 437~B, which would leave about 75~B for the stack,
+the LCD driver and serial buffers, and the chip has no hardware USART, so the 115{,}200~baud link
+would have to be bit-banged. The current firmware (6{,}884~B) would also consume 84\% of its Flash
+before any bootloader.
+
+A larger device is overdimensioned. An ESP32-S3 has 512~KB of on-chip SRAM~\cite{esp32s3}, so the
+same 699~B would use about 0.13\% of it; a Raspberry Pi Zero~2~W has 512~MB of RAM~\cite{rpizero2w},
+and the share would be negligible. Both would also run a 32- or 64-bit core at more than ten times
+the clock for a model with 81 parameters. The ATmega328P is therefore the smallest board in the
+family considered that holds the buffer, the model and the I/O with a usable stack margin.
+
+% =====================================================================
+\section{Data Acquisition, Dataset Protocol and TinyML Model}
+\label{sec:data}
+
+\subsection{Capture protocol}
+
+The camera stands 5~m from the shooter, 1.5~m high and perpendicular to the shooting line, with
+the 1$\times$ lens, locked exposure and focus, and the H.264 format so that the same file opens on
+both development machines. The basket is kept on the right of the frame; if a shooter faces left,
+the host mirrors horizontal coordinates. Each series starts with two seconds of standing still for
+calibration, and each video carries a CSV with one row per attempt. Videos stay on the capture
+machine; only derived numbers and packet files are versioned.
+
+\subsection{Release detection and features}
+
+The release rule (Section~\ref{sec:system}) runs only on the edge node; the host never decides
+when a shot starts. Table~\ref{tab:features} lists the eight features. Because the minimum elbow
+and knee angles are taken over the 40-frame window, a monotonic deque keeps each running minimum
+so that the snapshot at release costs $O(1)$.
+
+\begin{table}[t]
+\caption{The eight features computed on the edge node}
+\label{tab:features}
+\centering
+\begin{tabular}{@{}cl@{}}
+\toprule
+\# & Feature \\
+\midrule
+f0 & Minimum elbow angle in the 40-frame window (loading) \\
+f1 & Elbow angle at release \\
+f2 & Minimum knee angle in the window (maximum flexion) \\
+f3 & Trunk lean at release ($128+$degrees) \\
+f4 & Wrist height at release (1/128 of height) \\
+f5 & Ball release angle (arctangent table) \\
+f6 & Ball horizontal displacement after 5 frames ($128+\Delta x$) \\
+f7 & Ball vertical displacement after 5 frames ($128+\Delta y$) \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Labeling and agreement}
+
+Each detected shot is labeled independently by both authors with a tool that replays the frames
+around the release on the control video, with the previous label and the model output masked.
+Annotators mark made, missed or false detection, and confirm or correct the release frame.
+Agreement is reported with Cohen's kappa~\cite{cohen1960} and interpreted on the Landis and Koch
+scale~\cite{landis1977}; disagreements are resolved jointly and the consensus file replaces the
+original labels, which are kept as a backup. The same step checks the guideline that the
+automatic release frame lies within two frames of the human one in at least eight of ten shots.
+
+\subsection{Partitioning}
+
+Shots are grouped by shooter code (S01, S02, \ldots). When at least two shooters are available,
+one is held out entirely for testing, so the model is never evaluated on a person it has seen.
+With a single shooter the split falls back to a stratified random partition, and the training
+script flags the result as optimistic. Class weights compensate for the imbalance between made
+and missed shots, and results are reported with macro F1 in addition to accuracy.
+
+\subsection{Model, quantization and verification}
+
+The MLP is trained in Keras on standardized features; the standardization is then folded into
+the first layer so that the network consumes $(f-128)/32$ directly. The weights are quantized to
+int8 per tensor, the biases to int32, and each requantization step is expressed as a 16-bit
+multiplier and a shift, which is the integer-only scheme of~\cite{jacob2018}. TensorFlow Lite
+full-integer conversion is run on the same model as an independent int8 check; the interpreter
+of TensorFlow Lite Micro~\cite{david2021} is not used because its runtime does not fit the
+ATmega328P.
+
+Verification is layered. First, the C core is compiled for the PC and fed the same packet
+streams as a Python reference: on four scenarios of 300 simulated shots each (clean stream,
+interleaved garbage bytes, one corrupted packet, and the frame counter near wrap-around) the
+probability and the eight features match bit for bit. Second, the exported int8 model agrees with
+the float32 model on 100.0\% of the held-out test shots evaluated so far. Third, packet files
+replayed on the physical board are compared line by line with the reference.
+
+% =====================================================================
+\section{Data Structures and Contextual Web Scraping}
+\label{sec:ds}
+
+Table~\ref{tab:complexity} summarizes the three structures added on top of the dataset. None of
+them uses a language-provided hash map or heap.
+
+\subsection{Ring buffer with monotonic min-deque (edge)}
+
+The node stores the last $W=40$ frames of six bytes each in a statically allocated circular
+array. Inserting a frame overwrites the oldest one in $O(1)$ time without dynamic allocation,
+which matters on a 2~KB SRAM where heap fragmentation would be fatal. Two monotonic deques of
+frame indices maintain the running minima of the elbow and knee angles: each new frame evicts
+indices that fell out of the window and indices whose value is not smaller than the new one, so
+every index is pushed and popped at most once and the cost is $O(1)$ amortized per frame. A
+16-bit frame counter that wraps at 64{,}000 (a multiple of $W$) keeps the index arithmetic
+valid indefinitely.
+
+\subsection{Hash table with FNV-1a and separate chaining (host)}
+
+The dashboard indexes shots by the key \code{serie\#tiro} and player references by the shooter
+code. Keys are hashed with 32-bit FNV-1a~\cite{fnv}, chosen over the built-in hash because it is
+deterministic across processes and operating systems. Collisions are resolved by separate
+chaining in per-bucket lists, and the table doubles its bucket array whenever the load factor
+exceeds 0.75. Search, insertion, update and deletion run in $O(1)$ expected time and $O(n)$ in the
+worst case~\cite{cormen2009}; deletion swaps the found pair with the last one in its chain to
+avoid shifting. Unit tests force total collisions with a constant hash and compare 3{,}000 random
+operations against a simple reference model.
+
+\subsection{Size-$K$ min-heap (host)}
+
+For each shot the dashboard computes $z_j = (f_j - \mu_j)/\sigma_j$ for the eight features, where
+$\mu_j$ and $\sigma_j$ come from the player's own made shots, and keeps the $K=3$ largest $|z_j|$
+in an array-based min-heap: the root is the smallest of the retained values, and a new value
+replaces it only if it is larger. Insertion costs $O(\log K)$ and memory is $O(K)$; ties keep the
+earliest feature, which makes the ranking stable. The three entries become the corrections shown
+to the coach.
+
+\subsection{Web scraping with a time-to-live cache}
+
+The scraper reads the league-average table of Basketball-Reference~\cite{bbref}. Before
+requesting the page it parses \code{robots.txt} and aborts if the path is disallowed; it then
+waits three seconds, sends a single request with an identifying User-Agent and extracts the
+most recent season's field-goal, three-point and free-throw percentages. The result is written
+atomically to a JSON cache with a timestamp and reused for 24~hours. If the network fails, the
+last cache is served even if expired, and if no cache exists the dashboard shows approximate
+values explicitly marked as such.
+
+\begin{table}[t]
+\caption{Data structures and their complexity}
+\label{tab:complexity}
+\centering
+\setlength{\tabcolsep}{3pt}
+\begin{tabular}{@{}llll@{}}
+\toprule
+Structure & Where & Time & Space \\
+\midrule
+Ring buffer ($W=40$) & Edge & insert $O(1)$ & $O(W)$, static \\
+Min-deque (2$\times$) & Edge & $O(1)$ amortized/frame & $O(W)$, static \\
+Hash table (FNV-1a) & Host & $O(1)$ avg., $O(n)$ worst & $O(n+m)$ \\
+Min-heap ($K=3$) & Host & insert $O(\log K)$ & $O(K)$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+% =====================================================================
+\section{Experimental Results}
+\label{sec:results}
+
+Tables~\ref{tab:memory}--\ref{tab:pending} collect the measurements taken so far. Values marked
+\tbd{} are pending: they depend on the final real-shot dataset or on runs on the physical board,
+and are reported as mean $\pm$ standard deviation over at least 100 repetitions once available.
+
+\begin{table}[t]
+\caption{Static memory footprint on the ATmega328P}
+\label{tab:memory}
+\centering
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{@{}lrr@{}}
+\toprule
+Item & Flash (B) & SRAM (B) \\
+\midrule
+Inference firmware (\code{hoopsense.ino}) & 6{,}884 (22.4\%) & 699 (34.1\%) \\
+Energy firmware (\code{energia.ino}) & 6{,}386 (20.8\%) & 426 (20.8\%) \\
+\midrule
+\multicolumn{3}{@{}l}{\textit{Core compiled alone (\code{avr-gcc -Os})}} \\
+\quad MLP weights and sigmoid table & 368 & 0 \\
+\quad Arctangent table & 65 & 0 \\
+\quad Core state (\code{hs\_core\_t}) & -- & 437 \\
+\midrule
+Free SRAM for the stack (inference) & -- & 1{,}349 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{table}[t]
+\caption{Functional fidelity checks}
+\label{tab:fidelity}
+\centering
+\setlength{\tabcolsep}{3pt}
+\begin{tabular}{@{}p{4.6cm}r@{}}
+\toprule
+Check & Result \\
+\midrule
+C core vs. Python reference, 4 scenarios $\times$ 300 simulated shots (probability and 8 features) & bit-exact \\
+int8 firmware vs. float32, test-set class agreement & 100.0\% \\
+Live bridge vs. reference (virtual serial port) & all replies equal \\
+Board replay of real packet files (\code{compare\_run.py}) & \tbd \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+The fidelity figures were obtained while real data were still being labeled, so the model behind
+them was trained with simulated shots mixed in; they validate the conversion and the firmware, not
+the predictive accuracy on real players.
+
+\begin{table}[t]
+\caption{NBA league averages used as context (scraped, 2026--27 season)}
+\label{tab:nba}
+\centering
+\begin{tabular}{@{}lr@{}}
+\toprule
+Statistic & Value \\
+\midrule
+Field-goal percentage (FG\%) & 45.8\% \\
+Three-point percentage (3P\%) & 35.1\% \\
+Free-throw percentage (FT\%) & 78.2\% \\
+\bottomrule
+\end{tabular}
+
+\vspace{2pt}
+\footnotesize Retrieved from~\cite{bbref} on Nov.~14, 2026, early in the season.
+\end{table}
+
+\begin{table}[t]
+\caption{Pending measurements}
+\label{tab:pending}
+\centering
+\setlength{\tabcolsep}{3pt}
+\begin{tabular}{@{}lr@{}}
+\toprule
+Metric & Value \\
+\midrule
+On-board latency per shot, mean $\pm$ SD (ms) & \tbd \\
+On-board latency p50 / p95 / p99 (ms) & \tbd \\
+CPU cycles per shot (latency $\times$ 16~MHz) & \tbd \\
+Current, idle / continuous inference (mA) & \tbd \\
+Power, idle / continuous inference (mW) & \tbd \\
+Energy per inference, total / net ($\mu$J) & \tbd \\
+Cohen's kappa, release-frame agreement ($\le$2 frames) & \tbd \\
+Real shots / shooters in the final dataset & \tbd \\
+Accuracy (95\% CI), macro F1, AUC, int8 & \tbd \\
+Majority-class and logistic-regression baselines & \tbd \\
+Accuracy vs. frames after release (1--5) & \tbd \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Latency is measured on the board with \code{micros()} (4~$\mu$s resolution) around the call that
+closes each shot and therefore excludes host-side vision and serial transfer. Energy is measured
+with the INA219 while the firmware alternates five seconds of idle sleep and five seconds of
+continuous inference; energy per inference is computed as $E = P \cdot t$, both from the total
+power and from the net power above idle. The evaluation script also reports accuracy when the
+features are closed one to five frames after release, which quantifies how early the prediction
+becomes informative.
+
+% =====================================================================
+\section{Conclusions and Future Work}
+
+HoopSense shows that the decision step of a shot-feedback system fits on an 8-bit microcontroller
+with room to spare: the full inference firmware, including the LCD driver, uses about a fifth of
+the Flash and a third of the SRAM of an ATmega328P, with no floating-point code, and its output
+matches a high-level reference exactly. A smaller device would not hold the window and the stack,
+and a larger one would leave almost all of its memory unused for this task.
+
+The main limitations are on the perception side. A single side camera gives view-dependent 2D
+angles, the ball detector loses the ball under motion blur and partial occlusion by the body, and
+outdoor light changes both pose and ball detection. The dataset is small and comes from a few
+adult volunteers, so the reported accuracy will carry wide confidence intervals.
+
+Future work includes completing the 200--300 labeled shots with several shooters, measuring
+latency and energy on the board, adding reference profiles extracted from professional footage
+with the same pipeline, testing a second camera angle, and porting the pipeline to a board with a
+camera interface so that perception can also move to the edge.
+
+% =====================================================================
+\begin{thebibliography}{99}
+
+\bibitem{cabarkapa2022made}
+D.~Cabarkapa, A.~C. Fry, D.~V. Cabarkapa, C.~A. Myers, G.~T. Jones, N.~M. Philipp, D.~Yu, and
+M.~A. Deane, ``Differences in biomechanical characteristics between made and missed jump shots in
+male basketball players,'' \emph{Biomechanics}, vol.~2, no.~3, pp.~352--360, 2022,
+doi: 10.3390/biomechanics2030028.
+
+\bibitem{cabarkapa2022distance}
+D.~Cabarkapa \emph{et~al.}, ``Impact of distance and proficiency on shooting kinematics in
+professional male basketball players,'' \emph{J. Funct. Morphol. Kinesiol.}, vol.~7, no.~4,
+Art. no.~78, 2022, doi: 10.3390/jfmk7040078.
+
+\bibitem{okazaki2015review}
+V.~H.~A. Okazaki, A.~L.~F. Rodacki, and M.~N. Satern, ``A review on the basketball jump shot,''
+\emph{Sports Biomech.}, vol.~14, no.~2, pp.~190--205, 2015.
+
+\bibitem{noah}
+Noah Basketball, ``Is a higher arc really better?'' [Online]. Available:
+\url{https://www.noahbasketball.com/blog/is-a-higher-arc-really-better}
+
+\bibitem{homecourt}
+NEX Team Inc., ``HomeCourt: Basketball Training,'' App Store. [Online]. Available:
+\url{https://apps.apple.com/us/app/homecourt-basketball-training/id1258520424}
+
+\bibitem{shah2016}
+R.~Shah and R.~Romijnders, ``Applying deep learning to basketball trajectories,''
+arXiv:1608.03793, 2016.
+
+\bibitem{li2024}
+X.~Li and J.~Hua, ``Basketball fixed-point shooting hit prediction based on human pose estimation
+algorithm,'' \emph{Informatica}, vol.~48, no.~8, pp.~17--34, 2024,
+doi: 10.31449/inf.v48i8.5781.
+
+\bibitem{gowda2024}
+M.~S. Gowda, S.~D. Shindhe, and S.~N. Omkar, ``Free-throw prediction in basketball sport using
+object detection and computer vision,'' in \emph{Computer Vision and Image Processing (CVIP 2023)},
+Commun. Comput. Inf. Sci. Cham, Switzerland: Springer, 2024, pp.~515--528,
+doi: 10.1007/978-3-031-58174-8\_43.
+
+\bibitem{luo2024}
+Y.~Luo, Y.~Peng, and J.~Yang, ``Basketball free throw posture analysis and hit probability
+prediction system based on deep learning,'' \emph{Int. J. Adv. Comput. Sci. Appl.}, vol.~15,
+no.~4, 2024, doi: 10.14569/IJACSA.2024.0150496.
+
+\bibitem{warden2019}
+P.~Warden and D.~Situnayake, \emph{TinyML: Machine Learning with TensorFlow Lite on Arduino and
+Ultra-Low-Power Microcontrollers}. Sebastopol, CA, USA: O'Reilly Media, 2019.
+
+\bibitem{david2021}
+R.~David \emph{et~al.}, ``TensorFlow Lite Micro: Embedded machine learning for TinyML systems,''
+in \emph{Proc. Mach. Learn. Syst. (MLSys)}, 2021.
+
+\bibitem{jacob2018}
+B.~Jacob \emph{et~al.}, ``Quantization and training of neural networks for efficient
+integer-arithmetic-only inference,'' in \emph{Proc. IEEE/CVF Conf. Comput. Vis. Pattern Recognit.
+(CVPR)}, 2018, pp.~2704--2713.
+
+\bibitem{lugaresi2019}
+C.~Lugaresi \emph{et~al.}, ``MediaPipe: A framework for building perception pipelines,''
+arXiv:1906.08172, 2019.
+
+\bibitem{bazarevsky2020}
+V.~Bazarevsky, I.~Grishchenko, K.~Raveendran, T.~Zhu, F.~Zhang, and M.~Grundmann, ``BlazePose:
+On-device real-time body pose tracking,'' arXiv:2006.10204, 2020.
+
+\bibitem{ultralytics}
+G.~Jocher, A.~Chaurasia, and J.~Qiu, ``Ultralytics YOLOv8,'' 2023. [Online]. Available:
+\url{https://github.com/ultralytics/ultralytics}
+
+\bibitem{redmon2016}
+J.~Redmon, S.~Divvala, R.~Girshick, and A.~Farhadi, ``You only look once: Unified, real-time
+object detection,'' in \emph{Proc. IEEE Conf. Comput. Vis. Pattern Recognit. (CVPR)}, 2016,
+pp.~779--788.
+
+\bibitem{lin2014}
+T.-Y. Lin \emph{et~al.}, ``Microsoft COCO: Common objects in context,'' in \emph{Proc. Eur. Conf.
+Comput. Vis. (ECCV)}, 2014, pp.~740--755.
+
+\bibitem{atmega328p}
+Microchip Technology, ``ATmega48A/PA/88A/PA/168A/PA/328/P data sheet,'' DS40002061B, 2020.
+
+\bibitem{ina219}
+Texas Instruments, ``INA219 zero-drift, bidirectional current/power monitor with I$^2$C
+interface,'' data sheet SBOS448.
+
+\bibitem{attiny85}
+Microchip Technology, ``ATtiny25/45/85 data sheet.''
+
+\bibitem{esp32s3}
+Espressif Systems, ``ESP32-S3 series data sheet.''
+
+\bibitem{rpizero2w}
+Raspberry Pi Ltd., ``Raspberry Pi Zero 2 W product brief.''
+
+\bibitem{cohen1960}
+J.~Cohen, ``A coefficient of agreement for nominal scales,'' \emph{Educ. Psychol. Meas.}, vol.~20,
+no.~1, pp.~37--46, 1960.
+
+\bibitem{landis1977}
+J.~R. Landis and G.~G. Koch, ``The measurement of observer agreement for categorical data,''
+\emph{Biometrics}, vol.~33, no.~1, pp.~159--174, 1977.
+
+\bibitem{fnv}
+L.~C. Noll, ``FNV hash.'' [Online]. Available: \url{http://www.isthe.com/chongo/tech/comp/fnv/}
+
+\bibitem{cormen2009}
+T.~H. Cormen, C.~E. Leiserson, R.~L. Rivest, and C.~Stein, \emph{Introduction to Algorithms},
+3rd~ed. Cambridge, MA, USA: MIT Press, 2009.
+
+\bibitem{bbref}
+Sports Reference LLC, ``NBA league averages -- per game,'' Basketball-Reference. [Online].
+Available: \url{https://www.basketball-reference.com/leagues/NBA_stats_per_game.html}
+
+\end{thebibliography}
+
+\end{document}

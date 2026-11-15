@@ -2,7 +2,7 @@
 
     python docs/figuras/generar_figuras.py            # escribe en docs/figuras/
 
-Tipografía: TeX Gyre Termes (clon de Times, como IEEEtran) si está instalada; si no, la serif
+Tipografía: Times New Roman o Liberation Serif (TrueType, métrica de Times, como IEEEtran) si está instalada; si no, la serif
 por defecto. Las fuentes se incrustan como TrueType en el PDF (pdf.fonttype 42).
 Todo el contenido refleja el código del repo: si cambia el firmware, se regenera aquí.
 """
@@ -18,7 +18,7 @@ from matplotlib.patches import FancyBboxPatch, Rectangle, FancyArrowPatch  # noq
 SALIDA = os.path.dirname(os.path.abspath(__file__))
 
 FAMILIAS = [f.name for f in font_manager.fontManager.ttflist]
-SERIF = next((f for f in ("TeX Gyre Termes", "Times New Roman", "Liberation Serif", "DejaVu Serif")
+SERIF = next((f for f in ("Times New Roman", "Liberation Serif", "TeX Gyre Termes", "DejaVu Serif")
               if f in FAMILIAS), "serif")
 plt.rcParams.update({
     "font.family": SERIF, "font.size": 8, "pdf.fonttype": 42, "ps.fonttype": 42,
