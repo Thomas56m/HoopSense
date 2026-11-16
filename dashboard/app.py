@@ -14,8 +14,9 @@ Dos bloques usan las estructuras hechas a mano:
   - Top 5 de la sesión: MonticuloK(5) recorre los tiros visibles en O(n log 5) y deja los
     cinco de mayor puntaje (0,6 × probabilidad del modelo + 0,4 × estabilidad angular).
 
-La interfaz (tema oscuro con superficies translúcidas) lleva todo el CSS, SVG y JS en línea:
-no usa CDN ni fuentes externas, así el tablero funciona igual sin internet.
+La interfaz es una página editorial en cuatro bloques (hero 3D con scroll, duelo contra la NBA,
+Top 5 y cierre con el nodo y el historial). Todo el CSS, SVG y JS va en línea: no usa CDN ni
+fuentes externas, así el tablero funciona igual sin internet.
 """
 import argparse
 import glob
@@ -95,305 +96,339 @@ def top3(t, ref):
 
 # ---------------------------------------------------------------- HTML
 #
-# Interfaz oscura con superficies translúcidas (estilo macOS). Todo va dentro de este archivo
-# (CSS, SVG y JS), sin CDN ni fuentes externas, para que el tablero funcione sin internet.
-# Sin JavaScript la página sigue siendo usable: el selector de jugador es un formulario GET,
-# los enlaces llevan ?auto= y ?refrescar=1, y la tabla de historial se ve completa.
+# Página editorial en cuatro bloques, todo en línea (CSS, SVG y JS), sin CDN ni fuentes externas:
+#   1. Hero fijo de 320vh: el balón en 3D (costuras proyectadas en JS) gira con el scroll
+#      y detrás pasan tres actos: PURE PRECISION, EDGE INFERENCE y COURT TELEMETRY.
+#   2. Duelo contra la NBA: comparativa por zona (TablaHash) y la trayectoria media del tiro.
+#   3. Top 5 de la sesión (MonticuloK), con la fórmula del puntaje a la vista.
+#   4. Cierre: ficha del nodo ATmega328P e historial completo con filtros.
+# Sin JavaScript (o con movimiento reducido) los tres actos se ven uno debajo del otro y la
+# página sigue siendo usable: el selector es un formulario GET y los enlaces llevan ?auto= y ?refrescar=1.
 
-CSS = """
-:root{
-  color-scheme:dark;
-  --bg:#090B10;--ink:#F5F5F7;--ink-2:rgba(235,235,245,.70);--ink-3:rgba(235,235,245,.56);
-  --line:rgba(255,255,255,.11);--line-2:rgba(255,255,255,.065);
-  --glass:rgba(24,27,36,.56);--glass-bar:rgba(20,23,31,.70);--fill:rgba(118,118,128,.24);
-  --azul:#0A84FF;--naranja:#FF6B00;
-  --s-jug:#EB6200;--s-nba:#0A84FF;--s-prob:#A35BE0;--s-est:#1F9CAD;
-  --ok:#30D158;--ok-ink:#7BE39C;--bad:#FF453A;--bad-ink:#FF9A93;--warn-ink:#FFC56B;
-  --ease:cubic-bezier(.22,1,.36,1);--r:22px;
-  --font:-apple-system,BlinkMacSystemFont,"SF Pro Text","SF Pro Display","Helvetica Neue",system-ui,sans-serif;
-  --font-d:-apple-system,BlinkMacSystemFont,"SF Pro Display","SF Pro Text","Helvetica Neue",system-ui,sans-serif;
-}
+# Medidas reales del firmware (arduino-cli + avr-size, Arduino Nano). Se actualizan a mano
+# si cambia el firmware; firmware/medir_memoria.py las vuelve a medir.
+FLASH_USADA, FLASH_TOTAL = 6884, 30720
+SRAM_USADA, SRAM_TOTAL = 699, 2048
+
+CSS = r"""
+:root{--naranja:#E35309;--naranja-2:#FF6A1A;--carbon:#0E0D0D;--ambar:#F5B800;--tinta:#111111;--final:#121316;
+  --blanco:#F6F1EA;--gris:#A7A29B;--gris-2:#6E6A64;--linea:rgba(246,241,234,.14);--ok:#3DDC84;--bad:#FF5A4E;
+  --display:"Helvetica Neue","Helvetica","Arial Nova","Arial",system-ui,sans-serif;
+  --texto:-apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
+  --mono:ui-monospace,"SF Mono",Menlo,Consolas,monospace;
+  --ease:cubic-bezier(.22,1,.36,1);--borde:clamp(18px,4vw,56px);
+  --lado:max(var(--borde),calc((100vw - 1320px) / 2 + var(--borde)))}
 *{box-sizing:border-box}
-[hidden]{display:none!important}
-html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
-body{margin:0;min-height:100vh;background:var(--bg);color:var(--ink);font:15px/1.47 var(--font);
-  font-variant-numeric:tabular-nums;-webkit-font-smoothing:antialiased;letter-spacing:-.005em;caret-color:var(--azul)}
-body::before{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;background:
-  radial-gradient(60vmax 42vmax at 8% -8%,rgba(10,132,255,.20),transparent 62%),
-  radial-gradient(52vmax 40vmax at 100% 12%,rgba(255,107,0,.14),transparent 60%),
-  radial-gradient(60vmax 40vmax at 45% 115%,rgba(10,132,255,.09),transparent 62%)}
-::selection{background:rgba(255,107,0,.38);color:#fff}
-a{color:inherit;text-decoration:none}
-:focus-visible{outline:2px solid var(--azul);outline-offset:2px;border-radius:8px}
-*{scrollbar-width:thin;scrollbar-color:rgba(255,255,255,.18) transparent}
-::-webkit-scrollbar{width:10px;height:10px}::-webkit-scrollbar-thumb{background:rgba(255,255,255,.16);border-radius:10px;border:3px solid transparent;background-clip:padding-box}
-.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
-.wrap{max-width:1200px;margin:0 auto;padding:0 clamp(14px,3.4vw,32px)}
-svg{display:block}
+html{-webkit-text-size-adjust:100%;scroll-padding-top:96px}
+body{margin:0;background:var(--carbon);color:var(--blanco);font:16px/1.5 var(--texto);
+  -webkit-font-smoothing:antialiased;font-variant-numeric:tabular-nums;overflow-x:hidden}
+a{color:inherit}
+h1,h2,h3,p{margin:0}
+.sr{position:absolute!important;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.wrap{width:100%;max-width:1320px;margin:0 auto;padding:0 var(--borde)}
+:focus-visible{outline:2px solid var(--ambar);outline-offset:3px;border-radius:6px}
+.salto{position:fixed;left:12px;top:-60px;z-index:60;background:var(--ambar);color:var(--tinta);padding:10px 14px;border-radius:10px;font-weight:700}
+.salto:focus{top:12px}
 
-/* --- superficies --- */
-.glass{position:relative;background:linear-gradient(180deg,rgba(255,255,255,.055),rgba(255,255,255,.012) 40%),var(--glass);
-  -webkit-backdrop-filter:blur(22px) saturate(160%);backdrop-filter:blur(22px) saturate(160%);
-  border:1px solid var(--line);border-radius:var(--r);
-  box-shadow:inset 0 1px 0 rgba(255,255,255,.07),0 18px 40px -22px rgba(0,0,0,.75)}
-
-/* --- barra superior --- */
-.barra{position:sticky;top:12px;z-index:20;margin-top:12px;display:flex;align-items:center;gap:14px;flex-wrap:wrap;
-  padding:9px 10px 9px 14px;border-radius:20px;background:linear-gradient(180deg,rgba(255,255,255,.06),rgba(255,255,255,0)),var(--glass-bar);
-  -webkit-backdrop-filter:blur(22px) saturate(160%);backdrop-filter:blur(22px) saturate(160%);
-  border:1px solid var(--line);box-shadow:inset 0 1px 0 rgba(255,255,255,.08),0 14px 34px -16px rgba(0,0,0,.8)}
-.marca{display:flex;align-items:center;gap:10px;flex:1 1 0;min-width:max-content}
-.marca h1{margin:0;font:650 17px/1.15 var(--font-d);letter-spacing:-.015em}
-.marca h1 span{display:block;font:500 12px/1.3 var(--font);color:var(--ink-3);letter-spacing:0}
-.acciones{display:flex;align-items:center;gap:8px;flex:1 1 0;justify-content:flex-end;min-width:max-content}
-
-/* --- control segmentado --- */
-.seg{position:relative;display:inline-flex;margin:0;padding:3px;border:0;border-radius:11px;background:var(--fill);
-  max-width:100%;overflow-x:auto;scrollbar-width:none;isolation:isolate}
+/* ---------- barra flotante */
+.nav{position:fixed;z-index:40;top:14px;left:50%;transform:translateX(-50%);width:min(1240px,calc(100% - 24px));
+  display:flex;align-items:center;gap:14px;padding:8px 8px 8px 18px;border-radius:999px;
+  background:rgba(14,13,13,.78);border:1px solid rgba(255,255,255,.1);
+  -webkit-backdrop-filter:blur(18px) saturate(1.4);backdrop-filter:blur(18px) saturate(1.4);
+  box-shadow:0 10px 40px -12px rgba(0,0,0,.55)}
+.logo{display:flex;align-items:center;gap:10px;font:800 13px/1 var(--display);letter-spacing:.12em;white-space:nowrap;text-decoration:none}
+.logo svg{width:24px;height:24px;flex:none}
+.logo b span{color:var(--naranja-2)}
+.nav form{margin:0 auto 0 8px;min-width:0}
+.seg{position:relative;display:flex;border:0;margin:0;padding:3px;border-radius:999px;background:rgba(255,255,255,.07);
+  overflow-x:auto;scrollbar-width:none;isolation:isolate;min-width:0}
 .seg::-webkit-scrollbar{display:none}
 .seg legend{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
 .seg input{position:absolute;opacity:0;pointer-events:none}
-.seg label,.seg button{position:relative;z-index:1;display:inline-flex;align-items:center;gap:6px;min-height:30px;padding:0 14px;
-  border:0;border-radius:8px;background:transparent;color:var(--ink-2);font:600 13px/1 var(--font);white-space:nowrap;cursor:pointer;
-  transition:color .2s var(--ease),transform .16s var(--ease)}
-.seg label:active,.seg button:active{transform:scale(.96)}
-.seg input:checked+label,.seg button[aria-pressed=true]{color:var(--ink)}
-.seg input:checked+label{background:rgba(99,99,104,.82);box-shadow:0 3px 8px rgba(0,0,0,.18)}
-.seg input:focus-visible+label{outline:2px solid var(--azul);outline-offset:1px}
-.seg .n{font-weight:500;color:var(--ink-3)}
-.seg .thumb{position:absolute;z-index:0;top:3px;bottom:3px;left:0;width:0;border-radius:8px;background:rgba(99,99,104,.82);
-  box-shadow:0 3px 8px rgba(0,0,0,.18),inset 0 .5px 0 rgba(255,255,255,.12);transition:transform .38s var(--ease),width .38s var(--ease);display:none}
-.js .seg .thumb{display:block}
-.js .seg input:checked+label{background:transparent;box-shadow:none}
-@media (hover:hover){.seg label:hover,.seg button:hover{color:var(--ink)}}
+.seg label,.seg button{position:relative;z-index:1;display:inline-flex;align-items:center;gap:6px;min-height:36px;
+  padding:0 15px;border:0;border-radius:999px;background:none;color:var(--gris);font:600 13px/1 var(--texto);
+  cursor:pointer;white-space:nowrap;transition:color .2s var(--ease)}
+.seg input:checked+label,.seg button[aria-pressed=true]{color:var(--tinta)}
+.seg input:focus-visible+label{outline:2px solid var(--ambar);outline-offset:-2px}
+.thumb{position:absolute;z-index:0;top:3px;left:0;height:calc(100% - 6px);border-radius:999px;background:var(--blanco);
+  transition:transform .42s var(--ease),width .42s var(--ease)}
+html:not(.js) .thumb{display:none}
+html:not(.js) .seg input:checked+label{background:var(--blanco);color:var(--tinta)}
+@media (hover:hover){.seg label:hover,.seg button:hover{color:var(--blanco)}
+  .seg input:checked+label:hover,.seg button[aria-pressed=true]:hover{color:var(--tinta)}}
+.acciones{display:flex;gap:8px;flex:none}
+.btn{display:inline-flex;align-items:center;gap:8px;min-height:40px;padding:0 16px;border-radius:999px;border:1px solid rgba(255,255,255,.16);
+  background:transparent;color:var(--blanco);font:600 13px/1 var(--texto);text-decoration:none;white-space:nowrap;
+  transition:transform .2s var(--ease),background .2s var(--ease),border-color .2s var(--ease)}
+.btn svg{width:15px;height:15px}
+@media (hover:hover){.btn:hover{background:rgba(255,255,255,.08);transform:translateY(-1px)}}
+.btn:active{transform:scale(.97)}
+.btn.vivo .punto{width:8px;height:8px;border-radius:50%;background:var(--gris-2)}
+.btn.vivo.on{background:var(--naranja);border-color:var(--naranja)}
+.btn.vivo.on .punto{background:#fff;animation:latido 1.6s ease-in-out infinite}
+@keyframes latido{50%{opacity:.35;transform:scale(.7)}}
 
-/* --- botones y estado en vivo --- */
-.btn,.vivo{display:inline-flex;align-items:center;gap:7px;min-height:34px;padding:0 13px;border-radius:999px;font:600 13px/1 var(--font);
-  border:1px solid var(--line);background:rgba(255,255,255,.06);color:var(--ink);white-space:nowrap;
-  transition:background .2s var(--ease),transform .16s var(--ease),border-color .2s var(--ease)}
-.btn svg{width:15px;height:15px;transition:transform .5s var(--ease)}
-.btn:active,.vivo:active{transform:scale(.96)}
-.btn:active svg{transform:rotate(-120deg)}
-@media (hover:hover){.btn:hover,.vivo:hover{background:rgba(255,255,255,.11);border-color:rgba(255,255,255,.18)}}
-.vivo{color:var(--ink-2)}
-.punto{position:relative;width:8px;height:8px;border-radius:50%;background:rgba(235,235,245,.4)}
-.vivo.on{color:var(--ok-ink);border-color:rgba(48,209,88,.32);background:rgba(48,209,88,.10)}
-.vivo.on .punto{background:var(--ok);box-shadow:0 0 0 3px rgba(48,209,88,.18)}
-.vivo.on .punto::after{content:"";position:absolute;inset:0;border-radius:50%;background:var(--ok);animation:pulso 1.6s var(--ease) infinite}
-@keyframes pulso{0%{transform:scale(1);opacity:.7}80%,100%{transform:scale(3);opacity:0}}
+/* ---------- 1. hero fijo */
+.hero{position:relative;height:320vh;background:var(--naranja)}
+.escena{position:sticky;top:0;height:100vh;height:100svh;overflow:hidden;
+  background:rgb(var(--fondo,227 83 9));transition:background-color .2s linear}
+.cancha{position:absolute;inset:0;width:100%;height:100%;opacity:calc(.22 * var(--a1,1));pointer-events:none}
+.acto{position:absolute;inset:0;display:flex;flex-direction:column;justify-content:center;
+  padding:110px 0 64px;pointer-events:none;will-change:opacity,transform}
+.acto.a1{opacity:var(--a1,1);transform:translateY(calc((1 - var(--a1,1)) * -6vh))}
+.acto.a2{opacity:var(--a2,0);transform:translateY(calc((1 - var(--a2,0)) * 6vh))}
+.acto.a3{opacity:var(--a3,0);transform:translateY(calc((1 - var(--a3,0)) * 6vh));justify-content:flex-end}
+.acto [data-activo]{pointer-events:auto}
+.titular{font:900 clamp(56px,13.2vw,212px)/.84 var(--display);letter-spacing:-.055em;text-transform:uppercase;color:#FFF4EA}
+.titular .l2{display:block;padding-left:8vw}
+.bajada{margin-top:22px;font:800 clamp(13px,1.35vw,18px)/1.2 var(--display);letter-spacing:.32em;text-transform:uppercase;color:rgba(255,244,234,.86)}
+.fila-cta{display:flex;flex-wrap:wrap;align-items:center;gap:12px;margin-top:34px}
+.pildora{display:inline-flex;align-items:center;gap:10px;min-height:44px;padding:0 18px;border-radius:999px;
+  background:var(--carbon);color:var(--blanco);font:700 14px/1 var(--texto)}
+.pildora b{font:800 18px/1 var(--display);color:var(--naranja-2)}
+.cta{display:inline-flex;align-items:center;gap:10px;min-height:44px;padding:0 20px;border-radius:999px;background:#FFF4EA;
+  color:var(--tinta);font:700 14px/1 var(--texto);text-decoration:none;white-space:nowrap;transition:transform .2s var(--ease)}
+.cta svg{width:16px;height:16px}
+@media (hover:hover){.cta:hover{transform:translateY(-2px)}}
+.cta:active{transform:scale(.97)}
+.insignia{display:inline-block;margin-top:26px;padding:12px 18px;border:1px solid rgba(255,244,234,.35);border-radius:12px;
+  font:700 clamp(12px,1.2vw,15px)/1.2 var(--mono);letter-spacing:.14em;color:#FFF4EA;background:rgba(0,0,0,.18)}
+.insignia small{display:block;margin-top:6px;font:500 11px/1.3 var(--texto);letter-spacing:.02em;color:rgba(255,244,234,.7)}
+.a3 .titular{font-size:clamp(48px,9.6vw,152px)}
+.kpis{display:grid;grid-template-columns:repeat(3,minmax(0,280px));gap:14px;margin-top:28px}
+.kpi{position:relative;padding:18px 20px;border-radius:20px;background:rgba(14,13,13,.72);border:1px solid rgba(255,255,255,.1);
+  -webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px)}
+.kpi h3{font:700 11px/1 var(--texto);letter-spacing:.16em;text-transform:uppercase;color:var(--gris)}
+.kpi .v{margin-top:10px;font:800 34px/1 var(--display);letter-spacing:-.02em}
+.kpi .s{margin-top:8px;font-size:13px;color:var(--gris)}
+.kpi-ef{display:flex;align-items:center;gap:16px}
+.anillo{position:relative;width:84px;height:84px;flex:none}
+.anillo svg{width:100%;height:100%;transform:rotate(-90deg)}
+.anillo .pista-a{fill:none;stroke:rgba(255,255,255,.12);stroke-width:9}
+.anillo .arco{fill:none;stroke:var(--naranja-2);stroke-width:9;stroke-linecap:round}
+.anillo b{position:absolute;inset:0;display:grid;place-items:center;font:800 17px/1 var(--display)}
+.apilada{display:flex;gap:2px;height:10px;margin-top:14px;border-radius:6px;overflow:hidden;background:rgba(255,255,255,.08)}
+.apilada i{display:block;min-width:4px}
+.c-ok{background:var(--ok)}.c-bad{background:var(--bad)}.c-nd{background:var(--gris-2)}
 
-.sub{margin:18px 2px 14px;color:var(--ink-3);font-size:13px}
+.balon-cont{position:absolute;left:50%;top:52%;width:min(54vh,40vw);aspect-ratio:1;
+  transform:translate(-50%,-50%) translate(var(--bx,0px),var(--by,0px)) scale(var(--bs,1));will-change:transform;pointer-events:none}
+.balon-cont svg{width:100%;height:100%;overflow:visible}
+.sombra{position:absolute;left:50%;top:52%;width:min(46vh,36vw);height:min(7vh,5vw);border-radius:50%;
+  transform:translate(-50%,0) translate(var(--bx,0px),calc(min(31vh,24vw) + var(--by,0px))) scale(var(--bs,1));
+  background:radial-gradient(closest-side,rgba(0,0,0,.42),transparent);pointer-events:none}
+.pista-scroll{position:absolute;left:50%;bottom:22px;transform:translateX(-50%);font:600 11px/1 var(--texto);
+  letter-spacing:.24em;text-transform:uppercase;color:rgba(255,244,234,.7);opacity:var(--a1,1)}
 
-/* --- tarjetas KPI --- */
-.kpis{display:grid;gap:14px;grid-template-columns:5fr 3.5fr 3.5fr;grid-template-areas:"ef ti ti" "ef nba edge"}
-.k-ef{grid-area:ef}.k-ti{grid-area:ti}.k-nba{grid-area:nba}.k-edge{grid-area:edge}
-.card{padding:18px 20px}
-.card h2,.sec h2{margin:0;font:600 16px/1.25 var(--font-d);letter-spacing:-.012em;color:var(--ink);text-wrap:balance}
-.sec h2{font-size:19px;letter-spacing:-.018em}
-.card .quien{font-size:12px;color:var(--ink-3);margin-top:2px}
-.cab{display:flex;justify-content:space-between;align-items:baseline;gap:12px;flex-wrap:wrap}
-.big{font:700 34px/1.05 var(--font-d);letter-spacing:-.025em;margin-top:12px}
-.mid{font:700 26px/1.1 var(--font-d);letter-spacing:-.02em;margin-top:10px}
-.mute{color:var(--ink-3);font-size:13px}
-.ok{color:var(--ok-ink);font-weight:600}.bad{color:var(--bad-ink);font-weight:600}
-.tag{display:inline-block;padding:2px 9px;border-radius:999px;font-size:12px;font-weight:600;background:rgba(255,159,10,.14);color:var(--warn-ink);border:1px solid rgba(255,159,10,.25)}
+/* entrada única del hero (no se repite en las recargas automáticas) */
+html.js:not(.sin-intro) .balon-cont svg{animation:entra-balon 1.1s var(--ease) both}
+html.js:not(.sin-intro) .a1 .titular,html.js:not(.sin-intro) .a1 .bajada,html.js:not(.sin-intro) .a1 .fila-cta{animation:entra-txt .9s var(--ease) both}
+html.js:not(.sin-intro) .a1 .bajada{animation-delay:.12s}
+html.js:not(.sin-intro) .a1 .fila-cta{animation-delay:.22s}
+@keyframes entra-balon{from{opacity:0;transform:scale(.82) rotate(-18deg)}}
+@keyframes entra-txt{from{opacity:0;transform:translateY(26px)}}
 
-.ef-cuerpo{display:flex;gap:20px;align-items:center;margin-top:14px}
-.anillo{position:relative;flex:none;width:160px;height:160px}
-.anillo svg{width:160px;height:160px;transform:rotate(-90deg)}
-.anillo .pista-a{fill:none;stroke:rgba(255,255,255,.08);stroke-width:12}
-.anillo .arco{fill:none;stroke:url(#gradAnillo);stroke-width:12;stroke-linecap:round;animation:barrido 1.15s var(--ease) .08s both}
-@keyframes barrido{from{stroke-dashoffset:var(--c)}}
-.anillo .centro{position:absolute;inset:0;display:grid;place-content:center;text-align:center}
-.anillo b{font:700 29px/1 var(--font-d);letter-spacing:-.03em}.anillo.largo b{font-size:25px}
-.anillo small{display:block;margin-top:5px;font-size:11px;font-weight:600;color:var(--ink-3);text-transform:uppercase;letter-spacing:.06em}
-.ef-datos{min-width:0;flex:1;display:grid;gap:10px}
-.ef-datos .fila{display:flex;justify-content:space-between;gap:10px;font-size:13px;color:var(--ink-2);border-bottom:1px solid var(--line-2);padding-bottom:8px}
-.ef-datos .fila:last-child{border:0;padding:0}
-.ef-datos .fila span{white-space:nowrap}.ef-datos .fila b{color:var(--ink);font-weight:600;text-align:right}
-.jugadores{list-style:none;margin:16px 0 0;padding:14px 0 0;border-top:1px solid var(--line-2);display:grid;gap:6px}
-.jugadores a{display:grid;grid-template-columns:44px 1fr auto;gap:4px 12px;align-items:center;padding:8px 10px;margin:0 -10px;border-radius:12px;transition:background .2s var(--ease)}
-@media (hover:hover){.jugadores a:hover{background:rgba(255,255,255,.05)}}
-.jugadores .nom{font-weight:700}
-.jugadores .det{grid-column:2/4;font-size:12px;color:var(--ink-3)}
-.mini{height:6px;border-radius:3px;background:rgba(255,255,255,.08);overflow:hidden}
-.mini i{display:block;height:100%;border-radius:0 3px 3px 0;background:linear-gradient(90deg,#FF6B00,#FF9F0A)}
+/* sin JS o con movimiento reducido: los actos uno debajo del otro, sin escena fija */
+html:not(.js) .hero,.quieto .hero{height:auto}
+html:not(.js) .escena,.quieto .escena{position:relative;height:auto;overflow:visible;background:var(--naranja)}
+html:not(.js) .acto,.quieto .acto{position:relative;inset:auto;opacity:1;transform:none;min-height:auto;padding-top:120px;padding-bottom:40px}
+html:not(.js) .acto.a2,.quieto .acto.a2{background:#1B0F0A}
+html:not(.js) .acto.a3,.quieto .acto.a3{background:var(--carbon);padding-bottom:80px}
+html:not(.js) .balon-cont,.quieto .balon-cont{position:relative;left:auto;top:auto;transform:none;margin:0 auto 20px;width:min(300px,70vw)}
+html:not(.js) .sombra,.quieto .sombra,html:not(.js) .pista-scroll,.quieto .pista-scroll{display:none}
+html:not(.js) .cancha,.quieto .cancha{opacity:.18}
 
-.apilada{display:flex;gap:2px;height:12px;margin-top:16px;border-radius:6px;overflow:hidden;background:rgba(255,255,255,.06)}
-.apilada i{display:block;height:100%}
-.leyenda{display:flex;flex-wrap:wrap;gap:6px 16px;margin:12px 0 0;padding:0;list-style:none;font-size:13px;color:var(--ink-2)}
-.leyenda li{display:inline-flex;align-items:center;gap:7px}
-.leyenda b{color:var(--ink);font-weight:600}
-.sw{width:10px;height:10px;border-radius:3px;flex:none}
-.c-ok{background:var(--ok)}.c-bad{background:var(--bad)}.c-nd{background:rgba(235,235,245,.28)}
-.c-jug{background:var(--s-jug)}.c-nba{background:var(--s-nba)}.c-prob{background:var(--s-prob)}.c-est{background:var(--s-est)}
-.chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:12px}
-.chip{display:inline-flex;align-items:center;gap:5px;padding:3px 9px;border-radius:999px;font-size:12px;font-weight:600;color:var(--ink-2);background:rgba(255,255,255,.06);border:1px solid var(--line-2)}
-.chip svg{width:12px;height:12px}
-.edge-t{display:flex;align-items:center;gap:10px;margin-top:10px}
-.edge-t svg{width:30px;height:30px;flex:none;color:var(--azul)}
-.edge-t b{display:block;font:700 18px/1.15 var(--font-d);letter-spacing:-.015em}
-.edge-t span{font-size:12px;color:var(--ink-3)}
+/* ---------- bloques editoriales */
+.bloque{position:relative;padding:clamp(72px,10vw,140px) 0}
+.ojo{font:700 12px/1 var(--texto);letter-spacing:.2em;text-transform:uppercase}
+.nota{margin-top:18px;font-size:13px;line-height:1.55;max-width:70ch}
 
-/* --- secciones --- */
-.sec{margin-top:14px;padding:20px 22px 18px}
-.sec .cab{margin-bottom:14px}
-.nota{margin:12px 0 0;font-size:12px;color:var(--ink-3);max-width:64ch;text-wrap:pretty}
-
-/* comparativa por zona: barras horizontales dobles */
-.zonas{display:grid;gap:4px}
-.zfila,.zeje{display:grid;grid-template-columns:minmax(150px,200px) minmax(0,1fr) 70px 120px;gap:8px 18px;align-items:center}
-.zfila{padding:12px 0;border-top:1px solid var(--line-2)}
-.zfila:first-child{border-top:0}
-.znom{display:block;font-weight:600}
-.zref{display:block;font-size:12px;color:var(--ink-3)}
-.zbarras{display:grid;gap:5px}
-.zb{display:grid;grid-template-columns:minmax(0,1fr) 58px;gap:10px;align-items:center}
-.pista{position:relative;height:12px;border-radius:0 4px 4px 0;
-  background:linear-gradient(90deg,rgba(255,255,255,.08) 1px,transparent 1px) 0 0/25% 100%,rgba(255,255,255,.025);box-shadow:inset -1px 0 0 rgba(255,255,255,.08)}
-.pista i{position:absolute;left:0;top:0;bottom:0;border-radius:0 4px 4px 0;transform-origin:left center;animation:crece .9s var(--ease) both;animation-delay:calc(var(--i,0) * 70ms + 120ms)}
-.pista i.s-jug{background:var(--s-jug)}.pista i.s-nba{background:var(--s-nba)}
+/* 2. duelo: split carbón / naranja */
+.duelo{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,.85fr);min-height:100vh}
+.duelo .izq{background:var(--carbon);padding:clamp(104px,9vw,128px) clamp(20px,4vw,64px) clamp(56px,7vw,96px) var(--lado)}
+.duelo .der{background:var(--naranja);color:#FFF4EA;padding:clamp(104px,9vw,128px) var(--lado) clamp(56px,7vw,96px) clamp(20px,4vw,64px);
+  display:flex;flex-direction:column}
+.eco{font:900 clamp(40px,5.4vw,84px)/.86 var(--display);letter-spacing:-.05em;text-transform:uppercase}
+.eco span{display:block}
+.eco .r1{opacity:.42}.eco .r2{opacity:.2}.eco .r3{opacity:.08}
+.duelo h2{margin-top:40px;font:800 clamp(20px,2.2vw,28px)/1.15 var(--display);letter-spacing:-.01em}
+.duelo .izq .nota{color:var(--gris)}
+.leyenda{display:flex;flex-wrap:wrap;gap:8px 18px;margin:14px 0 0;padding:0;list-style:none;font-size:13px;color:var(--gris)}
+.leyenda li{display:flex;align-items:center;gap:8px}
+.sw{width:12px;height:12px;border-radius:3px}
+.s-jug{background:var(--naranja-2)}.s-nba{background:var(--blanco)}
+.zonas{margin-top:26px;display:grid;gap:22px}
+.zfila{display:grid;grid-template-columns:170px minmax(0,1fr) 108px;gap:8px 18px;align-items:center}
+.znom{display:block;font:800 17px/1.1 var(--display)}
+.zref{display:block;margin-top:4px;font-size:12px;color:var(--gris)}
+.zbarras{display:grid;gap:7px}
+.zb{display:grid;grid-template-columns:minmax(0,1fr) 62px;gap:10px;align-items:center}
+.pista{position:relative;height:12px;border-radius:0 6px 6px 0;background:rgba(255,255,255,.06)}
+.pista i{position:absolute;inset:0 auto 0 0;border-radius:0 6px 6px 0;transform-origin:left}
+.pista i.s-jug{background:var(--naranja-2)}.pista i.s-nba{background:var(--blanco)}
+html.js:not(.sin-intro) .pista i.anim{animation:crece .9s var(--ease) both;animation-delay:calc(var(--i,0) * 90ms + .1s);animation-play-state:paused}
+html.js .en-vista .pista i.anim{animation-play-state:running}
 @keyframes crece{from{transform:scaleX(0)}}
-.zval{font-size:13px;font-weight:600;text-align:right}
-.zval.m{color:var(--ink-3);font-weight:500}
-.zn{font-weight:600;text-align:right}.zn small{display:block;font-size:11px;font-weight:500;color:var(--ink-3)}
-.zgap{text-align:right}
-.gap{display:inline-flex;align-items:center;gap:4px;padding:4px 10px;border-radius:999px;font-size:13px;font-weight:700;white-space:nowrap}
-.gap svg{width:12px;height:12px}
-.gap.ok{color:var(--ok-ink);background:rgba(48,209,88,.12);border:1px solid rgba(48,209,88,.26)}
-.gap.bad{color:var(--bad-ink);background:rgba(255,69,58,.12);border:1px solid rgba(255,69,58,.26)}
-.zeje{margin-top:2px;font-size:11px;color:var(--ink-3)}
-.zeje .ticks{display:grid;grid-template-columns:minmax(0,1fr) 58px;gap:10px}
-.zeje .ticks span{display:flex;justify-content:space-between}
-
-details.datos{margin-top:12px}
-details.datos summary{cursor:pointer;width:max-content;font-size:13px;font-weight:600;color:var(--ink-2);padding:4px 0;list-style:none}
-details.datos summary::-webkit-details-marker{display:none}
-details.datos summary::before{content:"";display:inline-block;width:6px;height:6px;margin:0 9px 2px 2px;border:solid currentColor;border-width:0 1.6px 1.6px 0;transform:rotate(-45deg);transition:transform .25s var(--ease)}
-details.datos[open] summary::before{transform:rotate(45deg)}
-
-/* tablas */
-.scroll{overflow-x:auto;margin:0 -6px;padding:0 6px;-webkit-overflow-scrolling:touch}
+.zval{font:700 13px/1 var(--texto);text-align:right}
+.zval.m{color:var(--gris-2)}
+.zgap{text-align:right;font-size:12px;line-height:1.3}
+.gap{display:inline-flex;align-items:center;gap:4px;padding:6px 10px;border-radius:999px;font:700 12px/1 var(--texto);white-space:nowrap}
+.gap svg{width:13px;height:13px}
+.gap.ok{background:rgba(61,220,132,.14);color:var(--ok)}.gap.bad{background:rgba(255,90,78,.14);color:var(--bad)}
+.mute{color:var(--gris-2)}
+.zn{display:none}
+.datos{margin-top:22px}
+.datos summary{display:inline-flex;align-items:center;min-height:40px;padding:0 16px;border-radius:999px;border:1px solid var(--linea);
+  cursor:pointer;font:600 13px/1 var(--texto);list-style:none;transition:background .2s var(--ease)}
+.datos summary::-webkit-details-marker{display:none}
+@media (hover:hover){.datos summary:hover{background:rgba(255,255,255,.06)}}
+.scroll{overflow-x:auto;-webkit-overflow-scrolling:touch}
 table{width:100%;border-collapse:collapse;font-size:14px}
-th{font-size:12px;font-weight:600;color:var(--ink-3);text-align:left;padding:8px 12px;white-space:nowrap}
-td{padding:11px 12px;vertical-align:middle}
-table.zona{margin-top:8px}
-table.zona td,table.zona th,table.hist td,table.hist th{border-bottom:1px solid var(--line-2)}
-table.hist thead th{position:sticky;top:0;background:rgba(22,25,33,.96)}
-table.hist tbody tr{transition:background .2s var(--ease)}
-@media (hover:hover){table.hist tbody tr:hover{background:rgba(255,255,255,.035)}}
-table.hist td:first-child,table.hist td:nth-child(2),table.hist td:nth-child(3){font-weight:600;white-space:nowrap}
-table.hist td:nth-child(2),table.hist td:nth-child(3){font-weight:400;color:var(--ink-2)}
-.clave{font-weight:600;white-space:nowrap}
+th{font:700 11px/1.2 var(--texto);letter-spacing:.12em;text-transform:uppercase;text-align:left;padding:10px 12px;color:var(--gris)}
+td{padding:12px;border-top:1px solid var(--linea);vertical-align:top}
+table.zona{margin-top:14px}
+.tray{position:relative;margin-top:26px}
+.tray svg{width:100%;height:auto;display:block}
+.der .ojo{color:rgba(255,244,234,.82)}
+.der h3{margin-top:14px;font:900 clamp(30px,3.6vw,52px)/.92 var(--display);letter-spacing:-.04em;text-transform:uppercase}
+.metricas{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-top:22px}
+.metrica{padding:16px;border-radius:16px;background:rgba(14,13,13,.16);border:1px solid rgba(255,244,234,.22)}
+.metrica b{display:block;font:800 30px/1 var(--display);letter-spacing:-.02em}
+.metrica span{display:block;margin-top:8px;font-size:12px;line-height:1.35;color:rgba(255,244,234,.85)}
 
-/* top 5: tabla con filas en forma de tarjeta */
-table.top{border-collapse:separate;border-spacing:0 6px;margin-top:-6px;min-width:720px}
-table.top tbody td{background:rgba(255,255,255,.04);border-top:1px solid var(--line-2);border-bottom:1px solid var(--line-2);transition:background .2s var(--ease)}
-table.top tbody td:first-child{border-left:1px solid var(--line-2);border-radius:14px 0 0 14px;width:58px}
-table.top tbody td:last-child{border-right:1px solid var(--line-2);border-radius:0 14px 14px 0}
-@media (hover:hover){table.top tbody tr:hover td{background:rgba(255,255,255,.07)}}
-.medalla{display:grid;place-items:center;width:30px;height:30px;border-radius:50%;font:700 13px/1 var(--font-d);color:var(--ink-2);background:rgba(255,255,255,.07);border:1px solid var(--line)}
-.m1{color:#2B2000;background:linear-gradient(160deg,#FFE58A,#E5B53A);border-color:rgba(255,229,138,.6)}
-.m2{color:#1C1D22;background:linear-gradient(160deg,#F2F3F7,#A9ADB8);border-color:rgba(242,243,247,.55)}
-.m3{color:#2A1406;background:linear-gradient(160deg,#F2B783,#B9733F);border-color:rgba(242,183,131,.55)}
+/* 3. top 5 ámbar */
+.top{background:var(--ambar);color:var(--tinta)}
+.top .gigante{font:900 clamp(64px,15vw,236px)/.8 var(--display);letter-spacing:-.06em;text-transform:uppercase}
+.top-cab{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,420px);gap:24px 48px;align-items:end}
+.top h2{margin-top:22px;font:800 clamp(20px,2.2vw,28px)/1.15 var(--display)}
+.formula{display:flex;flex-wrap:wrap;align-items:center;gap:8px;font:700 15px/1 var(--mono)}
+.formula .t{display:inline-flex;align-items:center;gap:8px;padding:10px 12px;border-radius:10px;background:var(--tinta);color:var(--ambar)}
+.formula .t.e{background:#FFF8E1;color:var(--tinta);border:1px solid rgba(17,17,17,.2)}
+.formula .op{font-size:20px}
+.top .nota{color:rgba(17,17,17,.78)}
+table.ranking{margin-top:40px;font-size:15px}
+table.ranking thead{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+table.ranking tbody{display:grid;gap:10px}
+table.ranking tbody tr{display:grid;grid-template-columns:64px minmax(0,1.3fr) 70px 110px 100px minmax(0,1.6fr) 130px;
+  align-items:center;gap:6px 14px;padding:14px 18px;border-radius:18px;background:#FFF8E1;
+  box-shadow:0 1px 0 rgba(17,17,17,.12);transition:transform .22s var(--ease),box-shadow .22s var(--ease)}
+@media (hover:hover){table.ranking tbody tr:hover{transform:translateY(-2px);box-shadow:0 10px 26px -14px rgba(17,17,17,.55)}}
+table.ranking td{padding:0;border:0;vertical-align:middle}
+.lbl{display:none;font:700 10px/1 var(--texto);letter-spacing:.12em;text-transform:uppercase;color:rgba(17,17,17,.55);margin-bottom:6px}
+.medalla{display:grid;place-items:center;width:44px;height:44px;border-radius:50%;background:var(--tinta);color:var(--ambar);font:900 18px/1 var(--display)}
+.medalla.m1{background:radial-gradient(circle at 30% 30%,#FFE58A,#C99200);color:var(--tinta)}
+.medalla.m2{background:radial-gradient(circle at 30% 30%,#F2F2F2,#9C9C9C);color:var(--tinta)}
+.medalla.m3{background:radial-gradient(circle at 30% 30%,#F0B27A,#9A5520);color:var(--tinta)}
+.clave{font:700 14px/1.2 var(--mono);word-break:break-all}
+.int8{margin-left:6px;padding:2px 6px;border-radius:6px;background:var(--tinta);color:var(--ambar);font:700 10px/1.4 var(--mono)}
 .puntaje{display:flex;align-items:center;gap:10px}
-.comp{display:flex;gap:2px;width:132px;height:10px;border-radius:0 4px 4px 0;background:rgba(255,255,255,.06);overflow:hidden;flex:none}
-.comp i{display:block;height:100%}.comp i+i{border-radius:0 4px 4px 0}
-.comp .p{background:var(--s-prob)}.comp .e{background:var(--s-est)}
-td .nw{white-space:nowrap}
-.int8{display:inline-block;margin-left:6px;padding:1px 6px;border-radius:6px;font-size:11px;font-weight:700;letter-spacing:.03em;color:var(--ink-3);border:1px solid var(--line)}
+.comp{position:relative;display:flex;flex:1;height:14px;border-radius:7px;background:rgba(17,17,17,.1);overflow:hidden}
+.comp i{display:block;height:100%}
+.comp .p{background:var(--tinta)}.comp .e{background:var(--naranja)}
+.puntaje b{font:800 18px/1 var(--display);min-width:52px;text-align:right}
+.res{display:inline-flex;align-items:center;gap:6px;padding:7px 11px;border-radius:999px;font:700 12px/1 var(--texto);white-space:nowrap}
+.res svg{width:13px;height:13px}
+.top .res.ok{background:#0F5132;color:#E7FFF1}.top .res.bad{background:#7A1B12;color:#FFECEA}.top .res.nd{background:rgba(17,17,17,.12)}
+.vacio{padding:24px;text-align:center;color:var(--gris)}
+.top .vacio{color:rgba(17,17,17,.7)}
 
-/* pills de resultado y chips z */
-.pill{display:inline-flex;align-items:center;gap:5px;padding:3px 10px 3px 8px;border-radius:999px;font-size:12px;font-weight:700;white-space:nowrap}
-.pill svg{width:12px;height:12px}
-.pill.ok{color:var(--ok-ink);background:rgba(48,209,88,.12);border:1px solid rgba(48,209,88,.26)}
-.pill.bad{color:var(--bad-ink);background:rgba(255,69,58,.12);border:1px solid rgba(255,69,58,.26)}
-.pill.nd{color:var(--ink-3);background:rgba(255,255,255,.05);border:1px solid var(--line-2)}
-.prob{display:flex;align-items:center;gap:9px;white-space:nowrap}
-.prob .mini{width:56px}.prob .mini i{background:var(--s-prob)}
-.zs{display:flex;flex-wrap:wrap;gap:5px}
-.z{display:inline-flex;align-items:baseline;gap:5px;padding:3px 9px;border-radius:8px;font-size:12px;color:var(--ink-2);background:rgba(255,255,255,.05);border:1px solid var(--line-2);white-space:nowrap}
-.z b{color:var(--ink);font-weight:700}
-.z .v{color:var(--ink-3)}
-.z.alto{border-color:rgba(255,107,0,.45);background:rgba(255,107,0,.09)}
-.vacio{padding:28px 12px;text-align:center;color:var(--ink-3)}
-
-/* tooltip */
-.tip{position:fixed;left:0;top:0;z-index:50;max-width:280px;padding:7px 10px;border-radius:10px;font-size:12px;font-weight:500;line-height:1.35;
-  color:var(--ink);background:rgba(30,33,43,.94);border:1px solid var(--line);box-shadow:0 10px 28px -8px rgba(0,0,0,.7);
-  pointer-events:none;opacity:0;transition:opacity .12s ease}
+/* 4. cierre y auditoría */
+.final{background:var(--final)}
+.banner{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);gap:28px 56px;align-items:end;
+  padding-bottom:clamp(56px,7vw,96px);border-bottom:1px solid var(--linea)}
+.banner .gigante{font:900 clamp(56px,10.5vw,168px)/.82 var(--display);letter-spacing:-.06em;text-transform:uppercase}
+.banner .gigante span{display:block;color:var(--naranja-2)}
+.ficha{display:grid;gap:14px}
+.ficha .chip-t{display:flex;align-items:center;gap:12px}
+.ficha .chip-t svg{width:40px;height:40px;color:var(--naranja-2)}
+.ficha .chip-t b{display:block;font:800 22px/1.1 var(--display)}
+.ficha .chip-t span{font-size:13px;color:var(--gris)}
+.mem{display:grid;gap:8px}
+.mem .t{display:flex;justify-content:space-between;gap:12px;font-size:13px;color:var(--gris)}
+.mem .t b{color:var(--blanco);font-weight:700}
+.mem .barra-m{position:relative;height:12px;border-radius:6px;background:rgba(255,255,255,.07);overflow:hidden}
+.mem .barra-m i{position:absolute;inset:0 auto 0 0;background:var(--naranja-2);border-radius:6px}
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.chip{padding:8px 12px;border-radius:999px;border:1px solid var(--linea);font:600 12px/1 var(--mono);color:var(--blanco)}
+.hist-cab{display:flex;flex-wrap:wrap;align-items:end;justify-content:space-between;gap:16px;margin-top:clamp(56px,7vw,96px)}
+.hist-cab h2{font:800 clamp(26px,3vw,40px)/1 var(--display);letter-spacing:-.02em}
+.seg-filtro{flex:none}
+table.hist{margin-top:22px}
+table.hist td:first-child{font-family:var(--mono);font-size:13px;white-space:nowrap}
+table.hist td:nth-child(3){white-space:nowrap}
+.res.ok{background:rgba(61,220,132,.14);color:var(--ok)}.res.bad{background:rgba(255,90,78,.14);color:var(--bad)}.res.nd{background:rgba(255,255,255,.07);color:var(--gris)}
+.prob{display:flex;align-items:center;gap:8px;white-space:nowrap}
+.mini{position:relative;width:56px;height:6px;border-radius:3px;background:rgba(255,255,255,.1);overflow:hidden}
+.mini i{position:absolute;inset:0 auto 0 0;background:var(--naranja-2)}
+.zs{display:flex;flex-wrap:wrap;gap:6px}
+.z{display:inline-flex;flex-wrap:wrap;align-items:baseline;gap:6px;padding:6px 10px;border-radius:10px;background:rgba(255,255,255,.06);font-size:12.5px}
+.z b{font-weight:700}
+.z.alto{background:rgba(227,83,9,.22);color:#FFD9C4}
+.z .v{color:var(--gris);font-size:11.5px}
+.final .nota{color:var(--gris)}
+footer{padding:36px 0 48px;border-top:1px solid var(--linea);font-size:13px;color:var(--gris);background:var(--final)}
+footer p+p{margin-top:6px}
+.tag{padding:3px 8px;border-radius:6px;background:rgba(245,184,0,.16);color:var(--ambar);font-size:12px}
+.tip{position:fixed;z-index:70;left:0;top:0;max-width:280px;padding:8px 11px;border-radius:10px;background:var(--blanco);color:var(--tinta);
+  font:600 12px/1.35 var(--texto);pointer-events:none;opacity:0;transition:opacity .15s}
 .tip.ver{opacity:1}
+[hidden]{display:none!important}
 
-footer{margin:22px 2px 40px;font-size:12px;color:var(--ink-3);line-height:1.6}
-footer p{margin:0 0 4px;max-width:64ch;text-wrap:pretty}
-
-/* responsive */
-@media (max-width:1080px){
-  .kpis{grid-template-columns:1fr 1fr;grid-template-areas:"ef ef" "ti ti" "nba edge"}
+/* ---------- anchos menores */
+@media (max-width:1100px){
+  .kpis{grid-template-columns:repeat(3,minmax(0,1fr))}
+  .duelo{grid-template-columns:1fr}
+  .duelo .izq,.duelo .der{padding-left:var(--lado);padding-right:var(--lado)}
+  .top-cab,.banner{grid-template-columns:1fr}
+  table.ranking tbody tr{grid-template-columns:56px minmax(0,1fr) 64px 100px;grid-template-areas:none}
+  table.ranking tbody td:nth-child(6){grid-column:1/-1}
+  table.ranking tbody td:nth-child(5),table.ranking tbody td:nth-child(7){grid-column:auto}
+  .lbl{display:block}
 }
 @media (max-width:760px){
-  .barra{gap:10px}
-  .barra .seg-form{order:3;flex:1 1 100%;display:flex}
-  .barra .seg-jug{flex:1 1 auto}
-  .barra .seg-jug label{flex:1 0 auto;justify-content:center}
-  .acciones .btn span{display:none}
-  .kpis{grid-template-columns:1fr;grid-template-areas:"ef" "ti" "nba" "edge"}
-  .ef-cuerpo{flex-direction:column;align-items:stretch}.anillo{align-self:center}
-  .zfila{grid-template-columns:1fr auto;gap:10px 12px}
-  .zfila .zbarras{grid-column:1/-1;grid-row:2}
-  .zfila .zn{grid-row:1;grid-column:2;display:none}
-  .zfila .zgap{grid-row:1;grid-column:2}
-  .zeje{grid-template-columns:1fr}.zeje>span:not(.ticks){display:none}
-  .sec{padding:18px 16px 16px}.card{padding:16px}
+  .nav{border-radius:22px;flex-wrap:wrap;padding:10px 10px 10px 14px;gap:10px}
+  .nav form{order:3;flex:1 0 100%;margin:0}
+  .seg-jug{width:100%}
+  .seg-jug label{flex:1 0 auto;justify-content:center}
+  .acciones{margin-left:auto}
+  .btn span.txt{display:none}
+  .acto{padding-top:150px;justify-content:flex-end;padding-bottom:56px}
+  .titular .l2{padding-left:0}
+  .logo b span,.logo b i{display:none}
+  .kpis{grid-template-columns:1fr;max-width:420px;gap:10px}
+  .kpi{padding:14px 16px}.kpi .v{font-size:28px}
+  .a3{justify-content:flex-end;padding-bottom:28px}
+  .balon-cont{width:min(64vw,40vh);top:56%}
+  .zfila{grid-template-columns:1fr auto}
+  .zbarras{grid-column:1/-1;grid-row:2}
+  .zgap{grid-row:1;grid-column:2}
+  .metricas{grid-template-columns:1fr 1fr}
+  table.ranking tbody tr{grid-template-columns:48px minmax(0,1fr);padding:14px}
+  table.ranking tbody td:nth-child(n+3){grid-column:1/-1}
   table.hist thead{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
-  table.hist,table.hist tbody{display:block}
-  table.hist tbody tr{display:grid;grid-template-columns:1fr auto;gap:6px 10px;padding:14px 2px;border-bottom:1px solid var(--line-2)}
-  table.hist tbody td{display:block;padding:0;border:0}
-  table.hist td:nth-child(1){grid-column:1;grid-row:1}
-  table.hist td:nth-child(4){grid-column:2;grid-row:1;text-align:right}
-  table.hist td:nth-child(2),table.hist td:nth-child(3),table.hist td:nth-child(5){display:flex;gap:6px;font-size:13px}
-  table.hist td:nth-child(2){grid-column:1;grid-row:2}
-  table.hist td:nth-child(3){grid-column:2;grid-row:2;justify-content:flex-end}
-  table.hist td:nth-child(5){grid-column:1/-1}
-  table.hist td:nth-child(2)::before{content:"Jugador";color:var(--ink-3)}
-  table.hist td:nth-child(3)::before{content:"Zona";color:var(--ink-3)}
-  table.hist td:nth-child(5)::before{content:"Probabilidad";color:var(--ink-3)}
-  table.hist td:nth-child(6){grid-column:1/-1}
-  table.hist td[colspan]{grid-column:1/-1}
+  table.hist tbody tr{display:grid;grid-template-columns:1fr auto;gap:8px 10px;padding:14px 0;border-top:1px solid var(--linea)}
+  table.hist td{padding:0;border:0}
+  table.hist td:nth-child(n+5){grid-column:1/-1}
+  .hist-cab{align-items:flex-start}
 }
-@media (pointer:coarse){.seg label,.seg button{min-height:38px}.btn,.vivo{min-height:40px}}
-
-/* preferencias del sistema */
-.sin-intro .anim{animation:none!important}
-@media (prefers-reduced-motion:reduce){
-  .anim,.vivo.on .punto::after{animation:none!important}
-  .seg .thumb{transition:none!important}
-  *{transition-duration:.01s!important}
-  .btn:active svg{transform:none}
-}
-@media (prefers-reduced-transparency:reduce){
-  .glass,.barra{background:#171A22;-webkit-backdrop-filter:none;backdrop-filter:none}
-}
-@media (prefers-contrast:more){
-  :root{--line:rgba(255,255,255,.32);--line-2:rgba(255,255,255,.2);--ink-2:#E8E8EE;--ink-3:#C9C9D1}
-  .glass,.barra{background:#12141A;-webkit-backdrop-filter:none;backdrop-filter:none}
-}
-@media print{body::before,.barra .acciones,.tip{display:none}.glass,.barra{background:#111;backdrop-filter:none;box-shadow:none}}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+@media print{.nav,.tip{display:none}.hero{height:auto}.escena{position:relative;height:auto}}
 """
 
 # Antes del primer pintado: marca que hay JS y evita repetir las animaciones de entrada
-# cuando la página se recarga sola con ?auto= (cada 3 s volver a barrer el anillo cansa).
+# cuando la página se recarga sola con ?auto= (volver a ver la entrada cada 3 s cansa).
 JS_CABEZA = """(function(){var r=document.documentElement;r.className+=' js';
+try{if(matchMedia('(prefers-reduced-motion: reduce)').matches)r.className+=' quieto'}catch(e){}
 try{var k='hs-visto:'+location.pathname+location.search;if(sessionStorage.getItem(k))r.className+=' sin-intro';sessionStorage.setItem(k,'1')}catch(e){}})();"""
 
 JS = r"""
 (function(){
-var d=document,ss;try{ss=window.sessionStorage}catch(e){ss=null}
+var d=document,root=d.documentElement,ss;try{ss=window.sessionStorage}catch(e){ss=null}
 function get(k){try{return ss&&ss.getItem(k)}catch(e){return null}}
 function put(k,v){try{ss&&ss.setItem(k,v)}catch(e){}}
-var quieto=window.matchMedia&&matchMedia('(prefers-reduced-motion: reduce)').matches;
+var quieto=root.className.indexOf('quieto')>-1;
 
-/* control segmentado: la píldora se desliza desde la opción anterior */
+/* ---------- control segmentado: la píldora se desliza desde la opción anterior */
 function ubicar(seg,el,animar){var t=seg.querySelector('.thumb');if(!t||!el)return;
   if(!animar)t.style.transition='none';
   t.style.width=el.offsetWidth+'px';t.style.transform='translateX('+el.offsetLeft+'px)';
@@ -403,12 +438,11 @@ if(sj){var marcado=sj.querySelector('input:checked'),lab=marcado&&sj.querySelect
   var prev=get('hs-jugador'),labPrev=prev!==null&&sj.querySelector('label[data-v="'+prev+'"]');
   if(labPrev&&labPrev!==lab&&!quieto){ubicar(sj,labPrev,false);requestAnimationFrame(function(){requestAnimationFrame(function(){ubicar(sj,lab,true)})})}
   else ubicar(sj,lab,false);
-  if(lab&&lab.scrollIntoView&&sj.scrollWidth>sj.clientWidth)sj.scrollLeft=Math.max(0,lab.offsetLeft-24);
   put('hs-jugador',marcado?marcado.value:'');
-  sj.addEventListener('change',function(e){var l=sj.querySelector('label[for="'+e.target.id+'"]');ubicar(sj,l,true);put('hs-jugador',get('hs-jugador')||'');e.target.form.submit()});
+  sj.addEventListener('change',function(e){var l=sj.querySelector('label[for="'+e.target.id+'"]');ubicar(sj,l,true);e.target.form.submit()});
   addEventListener('resize',function(){ubicar(sj,sj.querySelector('label[for="'+(sj.querySelector('input:checked')||{}).id+'"]'),false)})}
 
-/* filtro del historial (solo en el navegador, sin recargar) */
+/* ---------- filtro del historial (en el navegador, sin recargar) */
 var sf=d.querySelector('.seg-filtro');
 if(sf){sf.hidden=false;
   var filas=[].slice.call(d.querySelectorAll('table.hist tbody tr[data-res]')),vacio=d.getElementById('hist-vacio');
@@ -422,24 +456,94 @@ if(sf){sf.hidden=false;
   var inicial=get('hs-filtro');aplicar(inicial&&sf.querySelector('[data-f="'+inicial+'"]')?inicial:'todos',false);
   addEventListener('resize',function(){ubicar(sf,sf.querySelector('[aria-pressed=true]'),false)})}
 
-/* conservar el scroll entre recargas automáticas */
+/* ---------- las barras crecen la primera vez que su bloque entra en pantalla */
+if('IntersectionObserver' in window){var io=new IntersectionObserver(function(es){es.forEach(function(en){
+    if(en.isIntersecting){en.target.classList.add('en-vista');io.unobserve(en.target)}})},{threshold:.25});
+  [].forEach.call(d.querySelectorAll('[data-crece]'),function(el){io.observe(el)})}
+else [].forEach.call(d.querySelectorAll('[data-crece]'),function(el){el.classList.add('en-vista')});
+
+/* ---------- balón 3D: costuras y anillo proyectados sobre una esfera que gira con el scroll */
+var hero=d.querySelector('.hero'),esc=d.querySelector('.escena'),svg=d.getElementById('balon');
+if(hero&&esc&&svg&&!quieto){
+  var R=150,cos=Math.cos,sin=Math.sin,PI=Math.PI,rad=PI/180;
+  var costuras=[],N=96,i,t;
+  function curva(f){var p=[];for(i=0;i<=N;i++){t=i/N*2*PI;p.push(f(t))}costuras.push(p)}
+  curva(function(t){return[cos(t),sin(t),0]});                  /* ecuador */
+  curva(function(t){return[0,cos(t),sin(t)]});                  /* meridiano */
+  var r0=.72,c0=Math.sqrt(1-r0*r0);                              /* las dos costuras curvas */
+  curva(function(t){return[c0,r0*cos(t),r0*sin(t)]});
+  curva(function(t){return[-c0,r0*cos(t),r0*sin(t)]});
+  var anillo=[];for(i=0;i<=120;i++){t=i/120*2*PI;anillo.push([1.42*cos(t),0,1.42*sin(t)])}
+  var pC=d.getElementById('costuras'),pAd=d.getElementById('anillo-del'),pAt=d.getElementById('anillo-tras'),sat=d.getElementById('satelite');
+  function mat(ax,ay,az){var a=ax*rad,b=ay*rad,c=az*rad,ca=cos(a),sa=sin(a),cb=cos(b),sb=sin(b),cc=cos(c),sc=sin(c);
+    return[cc*cb,cc*sb*sa-sc*ca,cc*sb*ca+sc*sa, sc*cb,sc*sb*sa+cc*ca,sc*sb*ca-cc*sa, -sb,cb*sa,cb*ca]}
+  function rot(m,p){return[m[0]*p[0]+m[1]*p[1]+m[2]*p[2],m[3]*p[0]+m[4]*p[1]+m[5]*p[2],m[6]*p[0]+m[7]*p[1]+m[8]*p[2]]}
+  function trazo(pts,m,frente,esc_){var s='',ab=false,j,q,vis;
+    for(j=0;j<pts.length;j++){q=rot(m,pts[j]);vis=frente?q[2]>-0.02:q[2]<=0.02;
+      if(vis){s+=(ab?'L':'M')+(q[0]*R*esc_).toFixed(1)+' '+(-q[1]*R*esc_).toFixed(1);ab=true}else ab=false}
+    return s}
+  /* fotogramas clave: [progreso, rotX, rotY, rotZ, escala, desplazamiento X (vw), Y (vh)] */
+  var K=[[0,-14,-28,-8,1,9,-2],[.35,-72,14,0,.92,6,-2],[.7,-18,58,28,.8,22,-8],[1,-10,74,34,.78,24,-8]];
+  var ancho=innerWidth<=760;
+  if(ancho)K=[[0,-14,-28,-8,.78,0,-20],[.35,-72,14,0,.74,0,-20],[.7,-18,58,28,.5,22,-30],[1,-10,74,34,.48,22,-30]];
+  function suave(x){return x*x*(3-2*x)}
+  function objetivo(p){for(var k=1;k<K.length;k++)if(p<=K[k][0]){var a=K[k-1],b=K[k],u=suave((p-a[0])/(b[0]-a[0])),o=[];
+      for(var j=1;j<7;j++)o.push(a[j]+(b[j]-a[j])*u);return o}
+    return K[K.length-1].slice(1)}
+  var fondos=[[227,83,9],[27,15,10],[14,13,13]];
+  function mezcla(p){var a,b,u;if(p<.35){a=fondos[0];b=fondos[1];u=suave(Math.max(0,(p-.12)/.23))}
+    else{a=fondos[1];b=fondos[2];u=suave(Math.min(1,Math.max(0,(p-.5)/.2)))}
+    return[0,1,2].map(function(c){return Math.round(a[c]+(b[c]-a[c])*u)}).join(' ')}
+  function ventana(p,ini,fin,ent,sal){if(p<ini-ent||p>fin+sal)return 0;if(p<ini)return suave((p-ini+ent)/ent);if(p>fin)return 1-suave((p-fin)/sal);return 1}
+  var cur=null,giro=0,tPrev=0,visible=true,raf=0,p=0;
+  function progreso(){var h=hero.offsetHeight-innerHeight,y=-hero.getBoundingClientRect().top;return Math.min(1,Math.max(0,h>0?y/h:0))}
+  function cuadro(ts){raf=0;var dt=tPrev?Math.min(.05,(ts-tPrev)/1000):.016;tPrev=ts;
+    p=progreso();var o=objetivo(p);
+    if(!cur)cur=o.slice();
+    var f=1-Math.exp(-dt*7);for(var j=0;j<6;j++)cur[j]+=(o[j]-cur[j])*f;
+    giro=(giro+dt*9)%360;
+    var m=mat(cur[0],cur[1]+giro,cur[2]);
+    var s='';for(var c=0;c<costuras.length;c++)s+=trazo(costuras[c],m,true,1);
+    pC.setAttribute('d',s);
+    var mA=mat(68,giro*2.2,cur[2]*.6);
+    pAd.setAttribute('d',trazo(anillo,mA,true,1));pAt.setAttribute('d',trazo(anillo,mA,false,1));
+    var qs=rot(mA,anillo[Math.floor((giro*3%360)/360*120)]);
+    sat.setAttribute('cx',(qs[0]*R).toFixed(1));sat.setAttribute('cy',(-qs[1]*R).toFixed(1));sat.setAttribute('opacity',qs[2]>0?1:.25);
+    esc.style.setProperty('--bs',cur[3].toFixed(3));
+    esc.style.setProperty('--bx',(cur[4]*innerWidth/100).toFixed(1)+'px');
+    esc.style.setProperty('--by',(cur[5]*innerHeight/100).toFixed(1)+'px');
+    esc.style.setProperty('--fondo',mezcla(p));
+    esc.style.setProperty('--a1',(1-suave(Math.min(1,Math.max(0,(p-.1)/.17)))).toFixed(3));
+    esc.style.setProperty('--a2',ventana(p,.3,.5,.12,.1).toFixed(3));
+    esc.style.setProperty('--a3',ventana(p,.68,1.5,.1,.1).toFixed(3));
+    [].forEach.call(esc.querySelectorAll('[data-activo]'),function(el,ix){
+      var a=+getComputedStyle(el.closest('.acto')).opacity;el.style.pointerEvents=a>.5?'auto':'none';
+      el.toggleAttribute('inert',a<.5)});
+    if(visible)raf=requestAnimationFrame(cuadro)}
+  if('IntersectionObserver' in window){new IntersectionObserver(function(es){visible=es[0].isIntersecting;
+      if(visible&&!raf){tPrev=0;raf=requestAnimationFrame(cuadro)}}).observe(hero)}
+  raf=requestAnimationFrame(cuadro);
+  addEventListener('resize',function(){ancho=innerWidth<=760})
+}
+
+/* ---------- conservar el scroll entre recargas automáticas */
 var kS='hs-scroll:'+location.search;
-if(d.documentElement.className.indexOf('sin-intro')>-1){var y=+get(kS);if(y)scrollTo(0,y)}
+if(root.className.indexOf('sin-intro')>-1){var y=+get(kS);if(y)scrollTo(0,y)}
 addEventListener('pagehide',function(){put(kS,String(window.scrollY||0))});
 
-/* tooltip único para barras y puntajes (solo con puntero fino) */
+/* ---------- tooltip único (solo con puntero fino) */
 var tip=d.getElementById('tip'),act=null;
 function mover(e){var w=tip.offsetWidth,h=tip.offsetHeight,x=Math.min(innerWidth-w-10,Math.max(10,e.clientX-w/2)),y=e.clientY-h-14;if(y<10)y=e.clientY+20;
   tip.style.transform='translate('+Math.round(x)+'px,'+Math.round(y)+'px)'}
 d.addEventListener('pointerover',function(e){if(e.pointerType==='touch')return;var el=e.target.closest&&e.target.closest('[data-tip]');
-  if(!el){return}act=el;tip.textContent=el.getAttribute('data-tip');tip.classList.add('ver');mover(e)});
+  if(!el)return;act=el;tip.textContent=el.getAttribute('data-tip');tip.classList.add('ver');mover(e)});
 d.addEventListener('pointermove',function(e){if(act)mover(e)});
 d.addEventListener('pointerout',function(e){if(act&&!act.contains(e.relatedTarget)){act=null;tip.classList.remove('ver')}});
 addEventListener('scroll',function(){if(act){act=null;tip.classList.remove('ver')}},{passive:true});
 })();
 """
 
-# Iconos dibujados como SVG en línea (trazo 2 px, mismo estilo en todo el tablero).
+# Iconos SVG en línea (trazo 2 px, mismo estilo en todo el tablero).
 _ICO = {
     "ok": '<path d="M4 12.5l5 5L20 6.5"/>',
     "bad": '<path d="M6 6l12 12M18 6L6 18"/>',
@@ -448,7 +552,7 @@ _ICO = {
     "recargar": '<path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 4v7h-7"/>',
     "chip": ('<rect x="6" y="6" width="12" height="12" rx="2"/><path d="M9.5 2.5v3M14.5 2.5v3M9.5 18.5v3M14.5 18.5v3'
              'M2.5 9.5h3M2.5 14.5h3M18.5 9.5h3M18.5 14.5h3"/><rect x="9.5" y="9.5" width="5" height="5" rx=".6"/>'),
-    "pulso": '<path d="M3 12h4l2.5-6 4 12 2.5-6H21"/>',
+    "abajo": '<path d="M12 5v14M6 13l6 6 6-6"/>',
 }
 
 
@@ -457,15 +561,41 @@ def ico(nombre, extra=""):
             f'stroke-linejoin="round" aria-hidden="true"{extra}>{_ICO[nombre]}</svg>')
 
 
-LOGO = ('<svg width="30" height="30" viewBox="0 0 32 32" aria-hidden="true"><defs><linearGradient id="gradLogo" x1="0" y1="0" '
-        'x2="1" y2="1"><stop offset="0" stop-color="#FF9F0A"/><stop offset="1" stop-color="#FF6B00"/></linearGradient></defs>'
-        '<circle cx="16" cy="16" r="14" fill="url(#gradLogo)"/><g fill="none" stroke="#2A1200" stroke-width="1.6" '
-        'stroke-linecap="round" opacity=".75"><path d="M2 16h28M16 2v28"/><path d="M6.2 6.2c3.2 2.6 5 6 5 9.8s-1.8 7.2-5 9.8"/>'
-        '<path d="M25.8 6.2c-3.2 2.6-5 6-5 9.8s1.8 7.2 5 9.8"/></g></svg>')
-
+LOGO = ('<svg viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="16" r="14" fill="#E35309"/>'
+        '<g fill="none" stroke="#1A0A02" stroke-width="1.7" stroke-linecap="round"><path d="M2 16h28M16 2v28"/>'
+        '<path d="M6.2 6.2c3.2 2.6 5 6 5 9.8s-1.8 7.2-5 9.8"/><path d="M25.8 6.2c-3.2 2.6-5 6-5 9.8s1.8 7.2 5 9.8"/></g></svg>')
 
 FAVICON = ("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' "
-           "r='14' fill='%23FF6B00'/%3E%3Cpath d='M2 16h28M16 2v28' stroke='%232A1200' stroke-width='1.6' opacity='.7'/%3E%3C/svg%3E")
+           "r='14' fill='%23E35309'/%3E%3Cpath d='M2 16h28M16 2v28' stroke='%231A0A02' stroke-width='1.6'/%3E%3C/svg%3E")
+
+# Balón: esfera sombreada con textura de gránulos; las costuras y el anillo los dibuja el JS
+# en cada cuadro. Sin JS se ven unas costuras fijas (las mismas curvas, sin rotar).
+BALON = """<svg id="balon" viewBox="-230 -230 460 460" role="img" aria-label="Balón de baloncesto con anillo de telemetría">
+<defs>
+<radialGradient id="bBase" cx="36%" cy="30%" r="78%"><stop offset="0" stop-color="#FF9A4D"/><stop offset=".42" stop-color="#E8650F"/>
+<stop offset=".8" stop-color="#A63C05"/><stop offset="1" stop-color="#5A1E02"/></radialGradient>
+<radialGradient id="bBorde" cx="50%" cy="50%" r="50%"><stop offset=".72" stop-color="#000" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity=".45"/></radialGradient>
+<radialGradient id="bBrillo" cx="32%" cy="24%" r="34%"><stop offset="0" stop-color="#FFF4E8" stop-opacity=".55"/><stop offset="1" stop-color="#FFF4E8" stop-opacity="0"/></radialGradient>
+<pattern id="bGrano" width="7" height="7" patternUnits="userSpaceOnUse"><circle cx="2" cy="2" r="1.15" fill="#3A1402" opacity=".32"/>
+<circle cx="5.5" cy="5.4" r=".9" fill="#FFD2A8" opacity=".14"/></pattern>
+<clipPath id="bClip"><circle r="150"/></clipPath>
+</defs>
+<path id="anillo-tras" d="" fill="none" stroke="#FFF4EA" stroke-opacity=".28" stroke-width="2" stroke-dasharray="2 7" stroke-linecap="round"/>
+<circle r="150" fill="url(#bBase)"/>
+<circle r="150" fill="url(#bGrano)"/>
+<g clip-path="url(#bClip)"><path id="costuras" d="M-150 0H150M0-150V150M108-104C78-60 70 60 108 104M-108-104C-78-60-70 60-108 104"
+ fill="none" stroke="#1C0A02" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round"/></g>
+<circle r="150" fill="url(#bBorde)"/>
+<circle r="150" fill="url(#bBrillo)"/>
+<path id="anillo-del" d="" fill="none" stroke="#FFF4EA" stroke-opacity=".85" stroke-width="2.4" stroke-dasharray="2 7" stroke-linecap="round"/>
+<circle id="satelite" r="6" cx="0" cy="0" fill="#FFF4EA"/>
+</svg>"""
+
+CANCHA = """<svg class="cancha" viewBox="0 0 1600 900" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+<g fill="none" stroke="#FFF4EA" stroke-width="3"><rect x="60" y="60" width="1480" height="780"/>
+<path d="M800 60V840"/><circle cx="800" cy="450" r="120"/><path d="M60 290h330v320H60M1540 290h-330v320h330"/>
+<circle cx="390" cy="450" r="120"/><circle cx="1210" cy="450" r="120"/>
+<path d="M60 130h120a400 400 0 0 1 0 640H60M1540 130h-120a400 400 0 0 0 0 640h120"/></g></svg>"""
 
 
 def pct(x):
@@ -487,27 +617,22 @@ def etiqueta_estado(r):
 
 def pill_resultado(resultado):
     if resultado == 1:
-        return f'<span class="pill ok">{ico("ok")}Anotado</span>'
+        return f'<span class="res ok">{ico("ok")}Anotado</span>'
     if resultado == 0:
-        return f'<span class="pill bad">{ico("bad")}Fallado</span>'
-    return '<span class="pill nd">Sin etiqueta</span>'
+        return f'<span class="res bad">{ico("bad")}Fallado</span>'
+    return '<span class="res nd">Sin etiqueta</span>'
 
 
 def anillo(p, etiqueta="efectividad"):
-    """Anillo de progreso SVG; el arco se barre una vez al cargar (keyframe desde --c)."""
-    r = 64
+    r = 40
     c = 2 * 3.141592653589793 * r
     arco = ""
     if p is not None and p > 0:
-        off = c * (1 - min(1.0, p))
-        arco = (f'<circle class="arco anim" cx="80" cy="80" r="{r}" stroke-dasharray="{c:.2f}" '
-                f'stroke-dashoffset="{off:.2f}" style="--c:{c:.2f}"/>')
-    largo = " largo" if p is not None and p >= 0.9995 else ""
-    return (f'<div class="anillo{largo}" role="img" aria-label="{etiqueta}: {pct(p)}">'
-            '<svg viewBox="0 0 160 160" aria-hidden="true"><defs><linearGradient id="gradAnillo" x1="0" y1="0" x2="1" y2="1">'
-            '<stop offset="0" stop-color="#FF6B00"/><stop offset="1" stop-color="#FFB340"/></linearGradient></defs>'
-            f'<circle class="pista-a" cx="80" cy="80" r="{r}"/>{arco}</svg>'
-            f'<div class="centro"><b>{pct(p)}</b><small>{html.escape(etiqueta)}</small></div></div>')
+        arco = (f'<circle class="arco" cx="50" cy="50" r="{r}" stroke-dasharray="{c:.2f}" '
+                f'stroke-dashoffset="{c * (1 - min(1.0, p)):.2f}"/>')
+    return (f'<div class="anillo" role="img" aria-label="{html.escape(etiqueta)}: {pct(p)}">'
+            f'<svg viewBox="0 0 100 100" aria-hidden="true"><circle class="pista-a" cx="50" cy="50" r="{r}"/>{arco}</svg>'
+            f'<b>{"—" if p is None else f"{100 * p:.0f}%"}</b></div>')
 
 
 def tabla_por_zona(tiros):
@@ -533,7 +658,8 @@ def _barra(valor, clase, i, tip):
 
 
 def bloque_comparativa(visibles, bench, quien):
-    """Filas zona por zona: benchmark del scraping (O(1) en la TablaHash) frente al jugador."""
+    """Duelo contra la NBA, zona por zona: benchmark del scraping (O(1) en la TablaHash)
+    frente al jugador. Va en el panel oscuro del bloque partido."""
     e = html.escape
     conteo = tabla_por_zona(visibles)
     temporada = bench.buscar("meta:temporada") or ""
@@ -557,26 +683,74 @@ def bloque_comparativa(visibles, bench, quien):
         tip_nba = f"{nba} · {b['etiqueta'] if b else nombre}: {pct(ref)}"
         filas.append(
             f'<div class="zfila"><div><span class="znom">{e(nombre.capitalize())}</span>'
-            f'<span class="zref">{etiqueta}</span></div>'
+            f'<span class="zref">{etiqueta} · {n_txt} anotados</span></div>'
             f'<div class="zbarras">'
             f'<div class="zb">{_barra(real, "s-jug", i, f"{quien} · {nombre}: {pct(real)} ({n_txt})")}</div>'
             f'<div class="zb">{_barra(ref, "s-nba", i, tip_nba)}</div>'
-            f'</div><div class="zn">{n_txt}<small>anotados</small></div><div class="zgap">{dif}</div></div>')
+            f'</div><div class="zgap">{dif}</div></div>')
         filas_tabla.append(f"<tr><td>{e(nombre)}</td><td>{etiqueta}</td><td>{pct(ref)}</td>"
                            f"<td>{pct(real)}</td><td>{n_txt}</td><td>{dif}</td></tr>")
-    eje = ('<div class="zeje" aria-hidden="true"><span></span><span class="ticks"><span><span>0 %</span><span>25 %</span>'
-           '<span>50 %</span><span>75 %</span><span>100 %</span></span><span></span></span><span></span><span></span></div>')
-    return (f'<section class="sec glass" aria-labelledby="t-zona"><div class="cab">'
-            f'<h2 id="t-zona">Comparativa por zona · {e(quien)}</h2>'
-            f'<ul class="leyenda" style="margin:0"><li><span class="sw c-jug"></span>{e(quien)}</li>'
-            f'<li><span class="sw c-nba"></span>{e(nba)}</li></ul></div>'
-            f'<div class="zonas">{"".join(filas)}</div>{eje}'
+    return (f'<h2 id="t-zona">Comparativa por zona · {e(quien)}</h2>'
+            f'<ul class="leyenda"><li><span class="sw s-jug"></span>{e(quien)}</li>'
+            f'<li><span class="sw s-nba"></span>{e(nba)}</li></ul>'
+            f'<div class="zonas" data-crece>{"".join(filas)}</div>'
             '<details class="datos"><summary>Ver como tabla</summary><div class="scroll">'
             '<table class="zona"><thead><tr><th>Zona</th><th>Benchmark</th><th>NBA</th>'
             f'<th>{e(quien)}</th><th>Anotados</th><th>Diferencia</th></tr></thead>'
             f'<tbody>{"".join(filas_tabla)}</tbody></table></div></details>'
-            '<p class="nota">Benchmarks del scraping cargados en la tabla hash por zona; '
-            'cada fila los consulta en O(1) promedio. La diferencia está en puntos porcentuales.</p></section>')
+            '<p class="nota">Los benchmarks del scraping viven en la tabla hash por zona (FNV-1a, '
+            'encadenamiento) y cada fila los consulta en O(1) promedio. La diferencia está en puntos porcentuales.</p>')
+
+
+def _media(vals):
+    vals = [v for v in vals if v is not None]
+    return sum(vals) / len(vals) if vals else None
+
+
+def bloque_trayectoria(visibles):
+    """Panel naranja: trayectoria media del balón y rasgos clave, calculados de los tiros visibles."""
+    def col(nombre):
+        j = T.CARACTERISTICAS.index(nombre)
+        return [t.feat[j] for t in visibles]
+    ang = _media(col("angulo_salida"))
+    codo = _media(col("codo_salida"))
+    rodilla = _media(col("rodilla_min"))
+    vx = _media([v - 128 for v in col("vel_x")])
+    vy = _media([v - 128 for v in col("vel_y")])
+    # vel_x y vel_y: desplazamiento del balón en 5 cuadros (167 ms), en 1/128 de la altura del jugador
+    vel = None if vx is None else ((vx ** 2 + vy ** 2) ** 0.5) / 128 / (5 / 30)
+    # Parábola de forma (no a escala): sale con el ángulo medio y termina en el aro.
+    import math
+    a = 50.0 if ang is None else max(25.0, min(70.0, ang))
+    th = math.radians(a)
+    x0, y0, xa, ya = 60.0, 300.0, 474.0, 150.0
+    dx, dy = xa - x0, y0 - ya
+    k = (dx * math.tan(th) - dy) / dx ** 2          # y = y0 - x·tanθ + k·x², pasa por el aro
+    pts = [f"{x0 + dx * i / 40:.1f} {y0 - (dx * i / 40) * math.tan(th) + k * (dx * i / 40) ** 2:.1f}" for i in range(41)]
+    tray = "M" + " L".join(pts)
+    flecha = (f'<path d="M{x0:.0f} {y0:.0f} l{60 * math.cos(th):.1f} {-60 * math.sin(th):.1f}" stroke="#1A0A02" '
+              f'stroke-width="3" fill="none" stroke-linecap="round"/>')
+    arco = (f'<path d="M{x0 + 34:.0f} {y0:.0f} A34 34 0 0 0 {x0 + 34 * math.cos(th):.1f} {y0 - 34 * math.sin(th):.1f}" '
+            f'fill="none" stroke="#1A0A02" stroke-width="2"/>')
+    etiqueta = "—" if ang is None else f"{ang:.0f}°"
+    svg = (f'<svg viewBox="0 0 560 330" role="img" aria-label="Trayectoria media del balón, salida a {etiqueta}">'
+           '<g fill="none" stroke="#FFF4EA" stroke-opacity=".35" stroke-width="2"><path d="M20 300H540"/>'
+           '<path d="M500 300V150M500 150h-26"/><path d="M474 150h-18"/></g>'
+           f'<path d="{tray}" fill="none" stroke="#FFF4EA" stroke-width="3" stroke-dasharray="6 8" stroke-linecap="round"/>'
+           f'{flecha}{arco}<circle cx="{x0:.0f}" cy="{y0:.0f}" r="9" fill="#1A0A02"/>'
+           f'<text x="{x0 + 44:.0f}" y="{y0 - 10:.0f}" fill="#1A0A02" font-size="15" font-weight="700">{etiqueta}</text>'
+           f'<circle cx="{xa:.0f}" cy="{ya:.0f}" r="7" fill="none" stroke="#FFF4EA" stroke-width="2"/></svg>')
+
+    def m(valor, unidad, txt, dec=0):
+        v = "—" if valor is None else f"{valor:.{dec}f}{unidad}"
+        return f'<div class="metrica"><b>{v}</b><span>{txt}</span></div>'
+    metricas = (m(ang, "°", "ángulo medio de salida del balón") +
+                m(vel, "", "velocidad de salida, alturas del jugador por segundo", 2) +
+                m(codo, "°", "codo al soltar (brazo de tiro)") +
+                m(rodilla, "°", "flexión máxima de rodilla"))
+    return (f'<p class="ojo">Trayectoria media · {len(visibles)} tiros</p>'
+            '<h3>Release<br>geometry</h3>'
+            f'<div class="tray">{svg}</div><div class="metricas">{metricas}</div>')
 
 
 def bloque_top5(visibles, resumen, k=5):
@@ -596,23 +770,27 @@ def bloque_top5(visibles, resumen, k=5):
                f"{' (neutra)' if est is None else ''} = {p:.3f}")
         medalla = f'<span class="medalla{" m" + str(i) if i <= 3 else ""}" aria-label="Puesto {i}">{i}</span>'
         filas.append(
-            f"<tr><td>{medalla}</td><td><span class=\"clave\">{e(t.clave)}</span></td><td>{e(t.tirador)}</td>"
-            f"<td><span class=\"nw\">{t.prob} %<span class=\"int8\">int8</span></span></td><td>{est_txt}</td>"
-            f'<td><div class="puntaje"><span class="comp" data-tip="{e(tip)}">'
-            f'<i class="p" style="width:{100 * parte_p:.1f}%"></i><i class="e" style="width:{100 * parte_e:.1f}%"></i></span>'
-            f"<b>{p:.3f}</b></div></td><td>{pill_resultado(t.resultado)}</td></tr>")
+            f"<tr><td>{medalla}</td><td><span class=\"lbl\">Tiro</span><span class=\"clave\">{e(t.clave)}</span></td>"
+            f"<td><span class=\"lbl\">Jugador</span>{e(t.tirador)}</td>"
+            f"<td><span class=\"lbl\">Probabilidad</span>{t.prob} %<span class=\"int8\">int8</span></td>"
+            f"<td><span class=\"lbl\">Estabilidad</span>{est_txt}</td>"
+            f'<td><span class="lbl">Puntaje</span><div class="puntaje"><span class="comp" data-tip="{e(tip)}" '
+            f'aria-label="{e(tip)}"><i class="p" style="width:{100 * parte_p:.1f}%"></i>'
+            f'<i class="e" style="width:{100 * parte_e:.1f}%"></i></span><b>{p:.3f}</b></div></td>'
+            f"<td>{pill_resultado(t.resultado)}</td></tr>")
     if not filas:
-        filas.append(f'<tr><td colspan="7" class="vacio">No hay tiros con probabilidad del modelo.</td></tr>')
-    return (f'<section class="sec glass" aria-labelledby="t-top"><div class="cab">'
-            f'<h2 id="t-top">Top {k} tiros de la sesión</h2>'
-            '<ul class="leyenda" style="margin:0"><li><span class="sw c-prob"></span>0,6 × probabilidad</li>'
-            '<li><span class="sw c-est"></span>0,4 × estabilidad angular</li></ul></div>'
-            '<div class="scroll"><table class="top"><thead><tr><th>#</th><th>Tiro</th><th>Jugador</th><th>Probabilidad</th>'
+        filas.append('<tr><td colspan="7" class="vacio">No hay tiros con probabilidad del modelo.</td></tr>')
+    return (f'<section class="bloque top" id="top" aria-labelledby="t-top"><div class="wrap">'
+            '<div class="top-cab"><div><p class="gigante" aria-hidden="true">Top 5<br>shots</p>'
+            f'<h2 id="t-top">Top {k} tiros de la sesión</h2></div>'
+            '<div><div class="formula" aria-label="Puntaje igual a 0,6 por probabilidad más 0,4 por estabilidad angular">'
+            '<span class="t">0.6 × prob</span><span class="op">+</span><span class="t e">0.4 × estabilidad</span></div>'
+            f'<p class="nota">La estabilidad angular es 1 / (1 + media de |z| de los cinco ángulos) frente a los '
+            f'tiros anotados del mismo jugador. Un montículo mínimo de tamaño {k} recorre los tiros en O(n log {k}) '
+            f'y ordena el resultado en O({k} log {k}).</p></div></div>'
+            '<div class="scroll"><table class="ranking"><thead><tr><th>#</th><th>Tiro</th><th>Jugador</th><th>Probabilidad</th>'
             '<th>Estabilidad angular</th><th>Puntaje</th><th>Resultado</th></tr></thead>'
-            f'<tbody>{"".join(filas)}</tbody></table></div>'
-            f'<p class="nota">Puntaje = 0,6 × probabilidad + 0,4 × estabilidad angular '
-            f'(1 / (1 + media de |z| de los cinco ángulos)). Montículo mínimo de tamaño {k}: '
-            f'O(n log {k}) para recorrer los tiros y O({k} log {k}) para ordenar el resultado.</p></section>')
+            f'<tbody>{"".join(filas)}</tbody></table></div></div></section>')
 
 
 def _url(**q):
@@ -628,98 +806,99 @@ def pagina(lista, resumen, refs_nba, jugador=None, auto=None, contexto=None):
     visibles = [t for t in lista if sel is None or t.tirador == sel]
     auto_q = int(auto) if auto else None
     quien = f"Jugador {sel}" if sel else "Todos los jugadores"
+    temporada = e(str(d["temporada"]))
 
-    # --- selector segmentado (formulario GET: funciona sin JS)
+    # --- barra: selector segmentado (formulario GET: funciona sin JS) y acciones
     segs = ['<span class="thumb" aria-hidden="true"></span>']
     for i, (valor, texto) in enumerate([("", "Todos")] + [(k, k) for k in tiradores]):
         marcado = " checked" if (valor or None) == sel else ""
         segs.append(f'<input type="radio" id="j{i}" name="jugador" value="{e(valor)}"{marcado}>'
                     f'<label for="j{i}" data-v="{e(valor)}">{e(texto)}</label>')
     oculto = f'<input type="hidden" name="auto" value="{auto_q}">' if auto_q else ""
-    selector = (f'<form method="get" action="/" class="seg-form"><fieldset class="seg seg-jug" id="j">'
+    selector = (f'<form method="get" action="/"><fieldset class="seg seg-jug">'
                 f'<legend>Jugador</legend>{"".join(segs)}</fieldset>{oculto}'
                 '<noscript><button class="btn">Filtrar</button></noscript></form>')
-
     refrescar = "/?" + urlencode({"jugador": sel or "", "refrescar": "1"})
     if auto_q:
-        vivo = (f'<a class="vivo on" href="{e(_url(jugador=sel or ""))}" '
+        vivo = (f'<a class="btn vivo on" href="{e(_url(jugador=sel or ""))}" '
                 f'aria-label="En vivo: se actualiza cada {auto_q} s. Pulsa para pausar">'
-                f'<span class="punto" aria-hidden="true"></span>En vivo · {auto_q} s</a>')
+                f'<span class="punto" aria-hidden="true"></span><span>En vivo · {auto_q} s</span></a>')
     else:
-        vivo = (f'<a class="vivo" href="{e(_url(jugador=sel or "", auto=3))}" aria-label="Activar actualización cada 3 s">'
-                '<span class="punto" aria-hidden="true"></span>Activar en vivo</a>')
+        vivo = (f'<a class="btn vivo" href="{e(_url(jugador=sel or "", auto=3))}" '
+                'aria-label="Activar la actualización cada 3 s">'
+                '<span class="punto" aria-hidden="true"></span><span>En vivo · 3 s</span></a>')
+    nav = (f'<header class="nav"><a class="logo" href="#inicio" aria-label="HoopSense, inicio">{LOGO}'
+           f'<span class="sr">HoopSense</span><b aria-hidden="true">HOOPSENSE <span>// EDGE AI</span></b></a>'
+           f'{selector}<div class="acciones">{vivo}'
+           f'<a class="btn" href="{e(refrescar)}" aria-label="Actualizar referencias NBA">{ico("recargar")}'
+           '<span class="txt">Actualizar NBA</span></a></div></header>')
 
-    # --- KPI: efectividad
+    # --- cifras de la vista
     anotados = sum(1 for t in visibles if t.resultado == 1)
     fallados = sum(1 for t in visibles if t.resultado == 0)
     sin_et = len(visibles) - anotados - fallados
     etiquetados = anotados + fallados
     efectividad = anotados / etiquetados if etiquetados else None
-    con_prob = [t.prob for t in visibles if t.prob is not None]
-
-    def dif_ft(real):
-        if real is None:
-            return ""
-        return (f'<span class="{"ok" if real >= d["ft_pct"] else "bad"}">'
-                f'{100 * (real - d["ft_pct"]):+.1f} pts vs FT% NBA</span>')
-
-    def ref_txt(r):
-        return (f"referencia: {r.ref.n} tiros anotados" if r.ref
-                else "sin referencia (necesita 2 tiros anotados)")
-
-    if sel:
-        r = resumen[sel]
-        datos_ef = (f'<div class="fila"><span>Anotados</span><b>{r.anotados}/{r.etiquetados}</b></div>'
-                    f'<div class="fila"><span>Frente a la NBA</span><b>{dif_ft(r.pct_real) or "—"}</b></div>'
-                    f'<div class="fila"><span>Prob. media del modelo</span><b>{pct(r.prob_media)}</b></div>'
-                    f'<div class="fila"><span>Referencia z</span><b>{r.ref.n if r.ref else "sin"} tiros anotados</b></div>')
-        lista_j = ""
-    else:
-        media_prob = sum(con_prob) / len(con_prob) / 100 if con_prob else None
-        datos_ef = (f'<div class="fila"><span>Anotados</span><b>{anotados}/{etiquetados}</b></div>'
-                    f'<div class="fila"><span>Frente a la NBA</span><b>{dif_ft(efectividad) or "—"}</b></div>'
-                    f'<div class="fila"><span>Prob. media del modelo</span><b>{pct(media_prob)}</b></div>'
-                    f'<div class="fila"><span>Jugadores</span><b>{len(tiradores)}</b></div>')
-        items = []
-        for k in tiradores:
-            r = resumen[k]
-            real = r.pct_real
-            ancho = 0 if real is None else 100 * real
-            sep = " · " if real is not None else ""
-            items.append(
-                f'<li><a href="{e(_url(jugador=k, auto=auto_q))}"><span class="nom">{e(k)}</span>'
-                f'<span class="mini" aria-hidden="true"><i style="width:{ancho:.1f}%"></i></span>'
-                f'<b>{pct(real)}</b><span class="det">{r.anotados}/{r.etiquetados} anotados{sep}{dif_ft(real)}<br>'
-                f'prob. media del modelo {pct(r.prob_media)} · {ref_txt(r)}</span></a></li>')
-        lista_j = f'<ul class="jugadores" aria-label="Efectividad por jugador">{"".join(items)}</ul>' if items else ""
-
-    k_ef = (f'<article class="card glass k-ef"><div class="cab"><div><h2>Efectividad</h2>'
-            f'<div class="quien">{e(quien)}</div></div></div>'
-            f'<div class="ef-cuerpo">{anillo(efectividad)}<div class="ef-datos">{datos_ef}</div></div>{lista_j}</article>')
-
-    # --- KPI: tiros detectados
     n = len(visibles)
+    dif_ft = ("" if efectividad is None else
+              f'{100 * (efectividad - d["ft_pct"]):+.1f} pts frente al FT% de la NBA')
+
+    # --- 1. hero en tres actos
+    acto1 = (f'<div class="acto a1"><div class="wrap">'
+             '<h1 class="titular">Pure<span class="l2">precision</span></h1>'
+             '<p class="bajada">Real-time shot biomechanics</p>'
+             f'<div class="fila-cta" data-activo><span class="pildora">{e(quien)} <b>{pct(efectividad)}</b> efectividad</span>'
+             f'<a class="cta" href="#telemetria">Explorar telemetría {ico("abajo")}</a></div>'
+             '</div></div>')
+    acto2 = ('<div class="acto a2"><div class="wrap">'
+             '<p class="titular" aria-hidden="false">Edge<span class="l2">inference</span></p>'
+             '<p class="insignia">ATMEGA328P · 16 MHZ · INT8 · OBJETIVO &lt; 1 MS'
+             '<small>La latencia en la placa todavía se está midiendo con micros().</small></p>'
+             '</div></div>')
     seg_a = [(anotados, "c-ok", "Anotados"), (fallados, "c-bad", "Fallados"), (sin_et, "c-nd", "Sin etiqueta")]
     barra_ap = "".join(f'<i class="{c}" style="flex:{v}" data-tip="{t}: {v} de {n}"></i>' for v, c, t in seg_a if v)
-    k_ti = (f'<article class="card glass k-ti"><h2>Tiros detectados</h2><div class="quien">{e(quien)}</div>'
-            f'<div class="big">{n}</div>'
-            f'<div class="apilada" role="img" aria-label="{anotados} anotados, {fallados} fallados, {sin_et} sin etiqueta">'
-            f'{barra_ap}</div>'
-            '<ul class="leyenda">' + "".join(f'<li><span class="sw {c}"></span>{t} <b>{v}</b></li>' for v, c, t in seg_a) +
-            f'</ul><p class="nota">{len(con_prob)} de {n} con probabilidad del modelo · '
-            f'{len(lista)} tiros en total · {len(tiradores)} {"jugador" if len(tiradores) == 1 else "jugadores"}</p></article>')
+    kpis = (f'<div class="kpis" data-activo>'
+            f'<div class="kpi kpi-ef">{anillo(efectividad)}<div><h3>Efectividad</h3>'
+            f'<div class="s">{anotados}/{etiquetados} anotados · {e(quien)}</div>'
+            f'<div class="s">{e(dif_ft) or "sin tiros etiquetados"}</div></div></div>'
+            f'<div class="kpi"><h3>Anotados vs. fallados</h3><div class="v">{anotados} <span class="mute">/</span> {fallados}</div>'
+            f'<div class="apilada" role="img" aria-label="{anotados} anotados, {fallados} fallados, {sin_et} sin etiqueta">{barra_ap}</div>'
+            f'<div class="s">{n} tiros detectados · {sin_et} sin etiqueta</div></div>'
+            f'<div class="kpi"><h3>NBA {temporada}</h3><div class="v">FT {pct(d["ft_pct"])}</div>'
+            f'<div class="s">FG {pct(d["fg_pct"])} · 3P {pct(d.get("fg3_pct"))}</div>'
+            f'<div class="s">{etiqueta_estado(refs_nba)}</div></div></div>')
+    acto3 = (f'<div class="acto a3"><div class="wrap"><p class="titular">Court<span class="l2">telemetry</span></p>'
+             f'{kpis}</div></div>')
+    hero = (f'<section class="hero" id="inicio" aria-label="HoopSense"><div class="escena">{CANCHA}'
+            f'{acto1}{acto2}{acto3}<div class="sombra" aria-hidden="true"></div>'
+            f'<div class="balon-cont">{BALON}</div>'
+            '<p class="pista-scroll" aria-hidden="true">Desliza</p></div></section>')
 
-    # --- KPI: NBA y nodo edge
-    k_nba = (f'<article class="card glass k-nba"><h2>NBA {e(str(d["temporada"]))}</h2>'
-             f'<div class="mid">FT {pct(d["ft_pct"])}</div>'
-             f'<div class="mute" style="margin-top:6px">FG {pct(d["fg_pct"])} · 3P {pct(d.get("fg3_pct"))}</div>'
-             f'<div class="mute" style="margin-top:6px">{etiqueta_estado(refs_nba)}</div></article>')
-    k_edge = (f'<article class="card glass k-edge"><h2>Nodo edge</h2>'
-              f'<div class="edge-t">{ico("chip")}<div><b>ATmega328P</b><span>@ 16 MHz • int8</span></div></div>'
-              f'<div class="chips"><span class="chip">MLP 8-8-1</span><span class="chip">0 float</span>'
-              f'<span class="chip">UART 115 200</span></div></article>')
+    # --- 2. duelo contra la NBA
+    duelo = ('<section class="duelo" id="telemetria" aria-labelledby="t-zona">'
+             '<div class="izq"><p class="eco" aria-hidden="true">'
+             '<span>No cloud.</span><span>No floats.</span><span class="r1">No floats.</span>'
+             '<span class="r2">No floats.</span><span class="r3">No floats.</span></p>'
+             f'<p class="sr">Sin nube y sin punto flotante: la decisión se toma en el microcontrolador.</p>'
+             f'{bloque_comparativa(visibles, bench, quien)}</div>'
+             f'<div class="der">{bloque_trayectoria(visibles)}</div></section>')
 
-    # --- historial de tiros
+    # --- 3. top 5
+    top5 = bloque_top5(visibles, resumen)
+
+    # --- 4. cierre: nodo y auditoría
+    def barra_mem(nombre, usado, total):
+        return (f'<div class="mem"><div class="t"><span>{nombre}</span><b>{usado:,} / {total:,} B · '
+                f'{100 * usado / total:.1f}%</b></div><div class="barra-m" role="img" '
+                f'aria-label="{nombre}: {100 * usado / total:.1f} % usado"><i style="width:{100 * usado / total:.1f}%">'
+                '</i></div></div>')
+    banner = ('<div class="banner"><p class="gigante">Ready<span>for court</span></p>'
+              f'<div class="ficha"><div class="chip-t">{ico("chip")}<div><b>ATmega328P</b>'
+              '<span>Arduino Nano · 16 MHz · 8 bits, sin FPU</span></div></div>'
+              f'{barra_mem("Flash", FLASH_USADA, FLASH_TOTAL)}{barra_mem("SRAM", SRAM_USADA, SRAM_TOTAL)}'
+              '<div class="chips"><span class="chip">0 floats</span><span class="chip">MLP 8-8-1 · int8</span>'
+              '<span class="chip">81 parámetros</span><span class="chip">UART 115,200</span></div>'
+              '<p class="nota">Medido con arduino-cli y avr-size para el Arduino Nano.</p></div></div>')
     filas = []
     for t in visibles:
         ref = resumen[t.tirador].ref
@@ -743,40 +922,38 @@ def pagina(lista, resumen, refs_nba, jugador=None, auto=None, contexto=None):
                      'para generar dataset/features/*_tiros.csv.</td></tr>')
     filtro = ('<div class="seg seg-filtro" role="group" aria-label="Filtrar por resultado" hidden>'
               '<span class="thumb" aria-hidden="true"></span>'
-              f'<button type="button" data-f="todos" aria-pressed="true">Todos <span class="n">{n}</span></button>'
-              f'<button type="button" data-f="1" aria-pressed="false">Anotados <span class="n">{anotados}</span></button>'
-              f'<button type="button" data-f="0" aria-pressed="false">Fallados <span class="n">{fallados}</span></button></div>')
-    historial = (f'<section class="sec glass" aria-labelledby="t-hist"><div class="cab"><h2 id="t-hist">Historial de tiros</h2>'
-                 f'{filtro}</div><div class="scroll"><table class="hist"><thead><tr><th>Tiro</th><th>Jugador</th>'
+              f'<button type="button" data-f="todos" aria-pressed="true">Todos {n}</button>'
+              f'<button type="button" data-f="1" aria-pressed="false">Anotados {anotados}</button>'
+              f'<button type="button" data-f="0" aria-pressed="false">Fallados {fallados}</button></div>')
+    historial = (f'<div class="hist-cab"><h2 id="t-hist">Historial de tiros · {e(quien)}</h2>{filtro}</div>'
+                 '<div class="scroll"><table class="hist"><thead><tr><th>Tiro</th><th>Jugador</th>'
                  '<th>Zona</th><th>Resultado</th><th>Probabilidad</th><th>Top 3 desviaciones |z|</th></tr></thead>'
                  f'<tbody>{"".join(filas)}</tbody></table></div>'
                  '<p class="vacio" id="hist-vacio" hidden>No hay tiros con ese resultado en esta vista.</p>'
                  '<p class="nota">Resaltados los rasgos con |z| ≥ 2. Cada chip muestra el valor del tiro frente a la '
-                 'media de los tiros anotados del mismo jugador.</p></section>')
+                 'media de los tiros anotados del mismo jugador.</p>')
+    final = (f'<section class="bloque final" id="auditoria" aria-labelledby="t-hist"><div class="wrap">'
+             f'{banner}{historial}</div></section>')
 
-    extra = bloque_comparativa(visibles, bench, quien) + bloque_top5(visibles, resumen)
     ctx_txt = (f" JSON versionado: dataset/contexto_scraping.json, versión {contexto['version']}, "
                f"sha256 {e(contexto['sha256'][:12])}…" if contexto else "")
     recarga = f'<meta http-equiv="refresh" content="{int(auto)}">' if auto else ""
     return f"""<!DOCTYPE html><html lang="es"><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#090B10">
-<title>HoopSense · tablero</title>{recarga}
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#E35309">
+<title>HoopSense · Edge AI basketball shot analytics</title>{recarga}
+<meta name="description" content="Tablero de HoopSense: predicción del tiro en un ATmega328P, comparativa con la NBA y ranking de la sesión.">
 <link rel="icon" href="{FAVICON}">
 <script>{JS_CABEZA}</script><style>{CSS}</style></head><body>
-<div class="wrap">
-<header class="barra"><div class="marca">{LOGO}<h1>HoopSense <span>tablero del entrenador</span></h1></div>
-{selector}
-<div class="acciones">{vivo}<a class="btn" href="{e(refrescar)}" aria-label="Actualizar referencias NBA" title="Actualizar referencias NBA">{ico("recargar")}<span>Actualizar NBA</span></a></div>
-</header>
-<p class="sub">{len(lista)} tiros · {len(tiradores)} {"jugador" if len(tiradores) == 1 else "jugadores"} · desviaciones z contra los tiros anotados de cada jugador</p>
+<a class="salto" href="#telemetria">Saltar a la telemetría</a>
+{nav}
 <main>
-<div class="kpis">{k_ef}{k_ti}{k_nba}{k_edge}</div>
-{extra}
-{historial}
+{hero}
+{duelo}
+{top5}
+{final}
 </main>
-<footer><p>Fuente NBA: {e(refs_nba.get("fuente") or "respaldo offline")}.{ctx_txt}</p>
-<p>z = (valor − media) / desviación, con la media de los tiros anotados del mismo jugador.</p></footer>
-</div>
+<footer><div class="wrap"><p>Fuente NBA: {e(refs_nba.get("fuente") or "respaldo offline")} · {etiqueta_estado(refs_nba)}.{ctx_txt}</p>
+<p>z = (valor − media) / desviación, con la media de los tiros anotados del mismo jugador. {len(lista)} tiros · {len(tiradores)} {"jugador" if len(tiradores) == 1 else "jugadores"}.</p></div></footer>
 <div class="tip" id="tip" role="tooltip"></div>
 <script>{JS}</script>
 </body></html>"""
