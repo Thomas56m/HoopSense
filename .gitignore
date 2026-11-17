@@ -5,3 +5,10 @@ dataset/raw/
 dataset/raw/
 pc/models/
 dataset/control/
+
+# Permitir etiquetas inter-anotador y consenso dentro de dataset/raw/
+!dataset/raw/
+dataset/raw/*
+!dataset/raw/*_angel.csv
+!dataset/raw/*_thomas.csv
+!dataset/raw/*_consenso.csv
