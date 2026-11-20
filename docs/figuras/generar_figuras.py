@@ -93,7 +93,7 @@ def fig1():
         ("Side camera", ["1080p, resampled", "to 30 fps (33.3 ms)"]),
         ("Pose estimation", ["MediaPipe Pose", "elbow, knee, trunk, wrist"]),
         ("Ball detection", ["YOLOv8 (COCO cls. 32)", "+ gated tracker: x, y"]),
-        ("Body-scale units", ["1/128 of player height", "(2 s still calibration)"]),
+        ("Body-scale units", ["1/64 of player height", "(2 s still calibration)"]),
         ("Packet framer", ["8 B/frame, 0xFF + XOR", "UART 115,200 baud"]),
     ]
     xs_a = [x0 + i * (bw + gap) for i in range(5)]
@@ -126,7 +126,7 @@ def fig1():
     fila_c = [
         ("UART parser", ["0xFF sync byte", "XOR check, drop bad"]),
         ("Ring buffer", ["W = 40 frames (1.33 s)", "+ monotonic min-deque"]),
-        ("Release detector", ["ball–wrist > 20 u", "then 5 frames (167 ms)"]),
+        ("Release detector", ["ball–wrist > 10 u", "then 5 frames (167 ms)"]),
         ("8 features", ["integer arithmetic", "atan LUT, no floats"]),
         ("MLP 8-8-1, int8", ["81 params in PROGMEM", "fixed-point requant."]),
         ("Outputs", ["R,prob,f0..f7,us", "LCD 16x2 (HD44780)"]),

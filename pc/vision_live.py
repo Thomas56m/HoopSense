@@ -1,9 +1,12 @@
-import sys, time, math
+import sys, time, math, os
 import cv2
 import numpy as np
 import mediapipe as mp
 from mediapipe.tasks import python as mp_python
 from mediapipe.tasks.python import vision
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from hoopsense_ref import UNIDAD      # misma escala que los paquetes (1/64 de la altura)
 
 print("MediaPipe", mp.__version__)
 
@@ -110,8 +113,8 @@ while True:
 
         if altura_px:
             tobillo_y = (pts[27][1] + pts[28][1]) / 2
-            muneca_u = (tobillo_y - pts[L["muneca"]][1]) / altura_px * 128
-            texto(frame, f"muneca {muneca_u:.0f} (1/128 de la altura)", 90)
+            muneca_u = (tobillo_y - pts[L["muneca"]][1]) / altura_px * UNIDAD
+            texto(frame, f"muneca {muneca_u:.0f} (1/{UNIDAD} de la altura)", 90)
     else:
         texto(frame, "No se ve el cuerpo", 60, (0, 0, 255))
 

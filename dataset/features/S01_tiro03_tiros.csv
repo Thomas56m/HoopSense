@@ -1,2 +1,2 @@
 tiro,cuadro_salida,seg,codo_carga,codo_salida,rodilla_min,tronco,muneca,angulo_salida,vel_x,vel_y,prob,resultado,posicion,pct_esqueleto,pct_balon_post,avisos
-1,74,2.47,67,174,132,128,168,42,177,172,99,0,tiro_libre,100,80,balon<90%
+1,74,2.47,67,174,132,128,84,42,164,160,0,0,tiro_libre,100,80,balon<90%

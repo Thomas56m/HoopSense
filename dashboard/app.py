@@ -29,7 +29,9 @@ from urllib.parse import parse_qs, urlencode, urlparse
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 sys.path.insert(0, HERE)
+sys.path.insert(1, os.path.join(ROOT, "pc"))
 import scraper                                       # noqa: E402
+from hoopsense_ref import UNIDAD, CENTRO             # noqa: E402  escala de los paquetes (1/64)
 import tiros as T                                    # noqa: E402
 from monticulo3 import MonticuloMinTopK              # noqa: E402
 from tabla_hash import TablaHash                     # noqa: E402
@@ -715,10 +717,10 @@ def bloque_trayectoria(visibles):
     ang = _media(col("angulo_salida"))
     codo = _media(col("codo_salida"))
     rodilla = _media(col("rodilla_min"))
-    vx = _media([v - 128 for v in col("vel_x")])
-    vy = _media([v - 128 for v in col("vel_y")])
-    # vel_x y vel_y: desplazamiento del balón en 5 cuadros (167 ms), en 1/128 de la altura del jugador
-    vel = None if vx is None else ((vx ** 2 + vy ** 2) ** 0.5) / 128 / (5 / 30)
+    vx = _media([v - CENTRO for v in col("vel_x")])
+    vy = _media([v - CENTRO for v in col("vel_y")])
+    # vel_x y vel_y: desplazamiento del balón en 5 cuadros (167 ms), en 1/UNIDAD de la altura del jugador
+    vel = None if vx is None else ((vx ** 2 + vy ** 2) ** 0.5) / UNIDAD / (5 / 30)
     # Parábola de forma (no a escala): sale con el ángulo medio y termina en el aro.
     import math
     a = 50.0 if ang is None else max(25.0, min(70.0, ang))

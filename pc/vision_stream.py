@@ -11,7 +11,7 @@ Sin serial (solo ver paquetes):  --sin-serial
 
 Calibración: con --video se calibra sola con los primeros 2 s (de pie y quieto). Con cámara,
 quedarse quieto de cuerpo entero y pulsar c. Se guarda en dataset/logs/calibracion.json y
---calibracion la reutiliza.
+--calibracion la reutiliza (el mismo JSON sirve para vision_extract.py --calibracion).
 
 Teclas: c calibrar | d cambiar brazo | q salir.
 
@@ -79,8 +79,10 @@ class Calibrador:
         return statistics.pstdev(self.alturas) / statistics.median(self.alturas) * 100
 
 
-def cal_a_dict(cal, espejo):
-    return {"H": cal.H, "piso_y": cal.piso_y, "x0": cal.x0, "espejo": espejo}
+def cal_a_dict(cal, espejo, tam=None):
+    """Mismo formato que vision_extract --calibrar-solo (con tam=(ancho, alto) se puede reutilizar
+    con el aro al otro lado y se comprueba que el video tenga la misma resolución)."""
+    return VE.cal_a_json(cal, espejo, tam)
 
 
 def cal_de_dict(d):
@@ -93,8 +95,8 @@ class Medidor:
     def __init__(self, cal, lado="derecho", espejo=False):
         self.cal, self.L, self.espejo = cal, VE.LADOS[lado], espejo
         self.rastreador = VE.RastreadorBalon()
-        self.ultimo = dict(elbow=180, knee=180, torso=128, wrist=0, mx=None, my=None)
-        self.ultimo_bx = 128
+        self.ultimo = dict(elbow=180, knee=180, torso=VE.CENTRO, wrist=0, mx=None, my=None)
+        self.ultimo_bx = VE.CENTRO
         self.balon = None
 
     def cambiar_lado(self, lado):
@@ -109,7 +111,7 @@ class Medidor:
             self.ultimo = dict(
                 elbow=VE.angulo(pts[L["hombro"]], pts[L["codo"]], pts[L["muneca"]]),
                 knee=VE.angulo(pts[L["cadera"]], pts[L["rodilla"]], pts[L["tobillo"]]),
-                torso=VE.UNIDAD + math.degrees(math.atan2(sh[0] - hp[0], hp[1] - sh[1])),
+                torso=VE.CENTRO + math.degrees(math.atan2(sh[0] - hp[0], hp[1] - sh[1])),
                 wrist=cal.altura(pts[L["muneca"]][1]),
                 mx=pts[L["muneca"]][0], my=pts[L["muneca"]][1])
         u = self.ultimo
@@ -312,6 +314,8 @@ def main(argv=None):
     ser = None if a.sin_serial else abrir_serial(a.port)
     try:
         modelo = ref.load_model()
+        if ref.aviso_escala(modelo):
+            print(ref.aviso_escala(modelo))
     except Exception:
         modelo = None
     verif = Verificador(modelo)
@@ -359,7 +363,7 @@ def main(argv=None):
                         cal = c
                         medidor = Medidor(cal, lado, espejo)
                         with open(ruta_cal, "w") as f:
-                            json.dump(cal_a_dict(cal, espejo), f)
+                            json.dump(cal_a_dict(cal, espejo, (W, fr.shape[0])), f)
                         mensaje = f"Calibrado: {cal.H:.0f} px (variación {calibrador.variacion():.1f} %)"
                         mensaje_hasta = n + 90
                         print(mensaje)

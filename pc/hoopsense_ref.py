@@ -2,7 +2,10 @@
 (sin buffer circular ni deque) para comprobar que el C da los mismos números."""
 import json, os
 
-W, POST, THR = 40, 5, 20
+W, POST = 40, 5
+UNIDAD = 64      # unidades por estatura del jugador (= HS_UNIDAD en hoopsense_core.h)
+CENTRO = 128     # cero de las magnitudes con signo (tronco, balón x, vel_x, vel_y)
+THR = 10         # separación balón-muñeca de la salida: 10/64 = 0,156 estaturas (= HS_SEP_THR)
 HERE = os.path.dirname(os.path.abspath(__file__))
 ATAN = [int(round(__import__('math').degrees(__import__('math').atan(i / 64)))) for i in range(65)]
 
@@ -19,6 +22,15 @@ def sat128(d):
 def load_model(path=None):
     with open(path or os.path.join(HERE, "model.json")) as f:
         return json.load(f)
+
+def aviso_escala(m):
+    """Texto de aviso si el modelo se entrenó con otra escala (los anteriores a 1/64 no la guardan)."""
+    u = m.get("unidad", 128)
+    if u == UNIDAD:
+        return None
+    return (f"AVISO: pc/model.json se entrenó con características en 1/{u} de la altura y los "
+            f"paquetes ahora van en 1/{UNIDAD}: la probabilidad no vale hasta reentrenar "
+            f"(training/train_model.py).")
 
 def infer(feat, m):
     h = []

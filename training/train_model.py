@@ -317,7 +317,7 @@ def main():
     with open(ruta_h, "w") as f:
         f.write(f"/* generado por training/train_model.py ({origen}). No editar a mano. */\n" + lineas[1])
     with open(os.path.join(ROOT, "pc", "model.json"), "w") as f:
-        json.dump(m, f)
+        json.dump({**m, "unidad": ref.UNIDAD}, f)      # escala de las características (1/64)
     guardar_float(W1, b1, W2, b2, a, os.path.join(ROOT, "pc", "model.json"))
     print(f"Escritos: firmware/hoopsense/model_weights.h, pc/model.json, training/hoopsense_int8.tflite,"
           f" training/modelo_float.json")

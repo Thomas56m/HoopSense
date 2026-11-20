@@ -6,10 +6,10 @@
   \includegraphics[width=\textwidth]{figuras/fig1_arquitectura_sistema.pdf}
   \caption{End-to-end edge AI pipeline of HoopSense. Stage~1 (host PC) resamples the side-camera
   video to 30~frames/s, extracts the elbow, knee and trunk angles and the wrist height with
-  MediaPipe Pose, tracks the ball with YOLOv8, scales positions to 1/128 of the player's height and
+  MediaPipe Pose, tracks the ball with YOLOv8, scales positions to 1/64 of the player's height and
   sends one 8-byte packet per frame over UART at 115{,}200~baud. Stage~2 (ATmega328P at 16~MHz)
   validates each packet, keeps a 40-frame ring buffer with a monotonic min-deque, detects the
-  ball release (ball--wrist separation above 20 units), computes eight features five frames
+  ball release (ball--wrist separation above 10 units), computes eight features five frames
   (167~ms) later using integer arithmetic and an arctangent look-up table, and runs an int8
   8-8-1 MLP stored in program memory. The per-shot reply feeds the coach dashboard, which ranks
   the three largest $|z|$ deviations with a hand-built hash table and a size-3 min-heap.}

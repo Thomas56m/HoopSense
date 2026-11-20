@@ -142,10 +142,10 @@ pattern split across two stages.
   \includegraphics[width=\textwidth]{figuras/fig1_arquitectura_sistema.pdf}
   \caption{End-to-end edge AI pipeline of HoopSense. Stage~1 (host PC) resamples the side-camera
   video to 30~frames/s, extracts the elbow, knee and trunk angles and the wrist height with
-  MediaPipe Pose, tracks the ball with YOLOv8, scales positions to 1/128 of the player's height and
+  MediaPipe Pose, tracks the ball with YOLOv8, scales positions to 1/64 of the player's height and
   sends one 8-byte packet per frame over UART at 115{,}200~baud. Stage~2 (ATmega328P at 16~MHz)
   validates each packet, keeps a 40-frame ring buffer with a monotonic min-deque, detects the
-  ball release (ball--wrist separation above 20 units), computes eight features five frames
+  ball release (ball--wrist separation above 10 units), computes eight features five frames
   (167~ms) later using integer arithmetic and an arctangent look-up table, and runs an int8
   8-8-1 MLP stored in program memory. The per-shot reply feeds the coach dashboard, which ranks
   the three largest $|z|$ deviations with a hand-built hash table and a size-3 min-heap.}
@@ -164,9 +164,12 @@ predicting up to four missing frames. Offline extraction uses YOLOv8s with a con
 threshold of 0.10; the live demo uses the lighter YOLOv8n to sustain 30~frames/s.
 
 Positions are expressed in body units: during the first two seconds the shooter stands still,
-and the host takes the median nose-to-ankle distance as 128 units and the median ankle height as
+and the host takes the median nose-to-ankle distance as 64 units and the median ankle height as
 the floor. Wrist and ball heights are measured from that fixed floor, so the jump does not
-contaminate the ball velocity. Each frame becomes one 8-byte packet (Table~\ref{tab:packet}): a
+contaminate the ball velocity. With 64 units per height a byte spans up to 3.97 heights above the
+floor and $\pm$1.97 heights horizontally, so the ball never leaves the 0--254 range during the five
+frames after release; an earlier scale of 128 units clipped the vertical displacement in 38 of
+60 shots of one session and the horizontal one in 14. Each frame becomes one 8-byte packet (Table~\ref{tab:packet}): a
 \code{0xFF} header, six values clamped to 0--254 so that the header can never appear in the data,
 and an XOR checksum. At 30~frames/s the stream is 240~B/s, about 2\% of the link capacity.
 
@@ -182,9 +185,9 @@ Byte & Content & Unit \\
 1 & Elbow angle (shooting arm) & degrees \\
 2 & Knee angle & degrees \\
 3 & Trunk lean & $128+$degrees \\
-4 & Wrist height above floor & 1/128 of height \\
-5 & Ball horizontal position & $128+$1/128 of height \\
-6 & Ball height above floor & 1/128 of height \\
+4 & Wrist height above floor & 1/64 of height \\
+5 & Ball horizontal position & $128+$1/64 of height \\
+6 & Ball height above floor & 1/64 of height \\
 7 & XOR of bytes 1--6 & -- \\
 \bottomrule
 \end{tabular}
@@ -194,7 +197,7 @@ Byte & Content & Unit \\
 
 The ATmega328P parses the byte stream, resynchronizes on the header and discards any packet whose
 checksum fails. Valid frames enter a 40-frame ring buffer (1.33~s). The release is declared when
-the ball-to-wrist separation crosses $\code{HS\_SEP\_THR}=20$ units from below. At that instant the
+the ball-to-wrist separation crosses $\code{HS\_SEP\_THR}=10$ units (0.156 heights) from below. At that instant the
 node snapshots the minimum elbow angle (loading phase), the elbow angle at release, the minimum
 knee angle, the trunk lean and the wrist height; five frames later
 ($\code{HS\_POST}=5$, 167~ms) it computes the release angle of the ball and its horizontal and
@@ -316,7 +319,7 @@ f0 & Minimum elbow angle in the 40-frame window (loading) \\
 f1 & Elbow angle at release \\
 f2 & Minimum knee angle in the window (maximum flexion) \\
 f3 & Trunk lean at release ($128+$degrees) \\
-f4 & Wrist height at release (1/128 of height) \\
+f4 & Wrist height at release (1/64 of height) \\
 f5 & Ball release angle (arctangent table) \\
 f6 & Ball horizontal displacement after 5 frames ($128+\Delta x$) \\
 f7 & Ball vertical displacement after 5 frames ($128+\Delta y$) \\
@@ -332,7 +335,10 @@ Annotators mark made, missed or false detection, and confirm or correct the rele
 Agreement is reported with Cohen's kappa~\cite{cohen1960} and interpreted on the Landis and Koch
 scale~\cite{landis1977}; disagreements are resolved jointly and the consensus file replaces the
 original labels, which are kept as a backup. The same step checks the guideline that the
-automatic release frame lies within two frames of the human one in at least eight of ten shots.
+automatic release frame lies within two frames of the human one in at least eight of ten shots. A consensus rule covers clips that end early: if the clip stops right after the ball hits the
+rim or the backboard, but its descending path inside the cylinder above the rim makes the make
+unambiguous, the shot is labeled as made~(1); the clip is discarded only when it ends before the
+ball reaches the plane of the rim or when the outcome is genuinely ambiguous.
 
 \subsection{Partitioning}
 

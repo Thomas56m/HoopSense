@@ -11,7 +11,7 @@ Proyecto integrador, Universidad Santo Tomás, Tunja. Mac: Thomas (visión, data
 | Hito | Qué cubre | Estado |
 |---|---|---|
 | 1. El Arduino responde | Firmware, protocolo serial, tiros simulados de punta a punta | Listo. `send_fake_shots.py` sin tiros perdidos; `selftest.py` da OK en sus 4 casos |
-| 2. Video a paquetes | `vision_extract.py` con MediaPipe y YOLOv8s, escala 1/128, video de control | Listo con la serie `S01_serie01` (10 tiros) |
+| 2. Video a paquetes | `vision_extract.py` con MediaPipe y YOLOv8s, escala 1/64 de la altura, video de control | Listo con la serie `S01_serie01` (10 tiros) |
 | 3. Tiros reales en la placa | Etiquetado doble con kappa, `.bin` reproducido en el Nano y comparado con Python | Herramientas listas. Falta volver a etiquetar S01 (todas las etiquetas quedaron en 1) y grabar los 200 a 300 tiros definitivos |
 | 4. Tablero | Tabla hash y montículo hechos a mano, scraper con caché de 24 h y JSON versionado, comparativa por zona y top 5 de tiros, web local | Listo, 71 pruebas |
 | 5. Mediciones | Flash/SRAM, latencia, energía por inferencia | Memoria medida. Latencia y energía tienen scripts y pruebas; falta correrlos en la placa |
@@ -80,14 +80,14 @@ dataset/
 | 1 | ángulo del codo del brazo de tiro | grados |
 | 2 | ángulo de la rodilla | grados |
 | 3 | inclinación del tronco | 128 + grados (positivo hacia el aro) |
-| 4 | altura de la muñeca sobre el piso | 1/128 de la altura del jugador |
-| 5 | posición horizontal del balón | 128 + 1/128 de la altura, positivo hacia el aro |
-| 6 | altura del balón sobre el piso | 1/128 de la altura del jugador |
+| 4 | altura de la muñeca sobre el piso | 1/64 de la altura del jugador (hasta 3,97 alturas) |
+| 5 | posición horizontal del balón | 128 + 1/64 de la altura, positivo hacia el aro (±1,97 alturas) |
+| 6 | altura del balón sobre el piso | 1/64 de la altura del jugador. Con 1/128 el balón pasaba de 254 a los 5 cuadros de la salida y vel_x/vel_y se recortaban |
 | 7 | XOR de los bytes 1 a 6 | |
 
 Ningún valor de datos pasa de 254, porque 255 está reservado para la cabecera. La altura del jugador es la mediana de la distancia nariz-tobillos en los 2 primeros segundos del video, con el jugador quieto. Un paquete con el XOR malo se descarta y suma al contador de paquetes malos.
 
-La salida del balón se detecta cuando la distancia balón-muñeca pasa de 20 unidades (`HS_SEP_THR`). Cinco cuadros después (`HS_POST`, unos 167 ms) el Arduino calcula las características: codo mínimo al cargar, codo al soltar, rodilla mínima, tronco y muñeca al soltar, ángulo de salida y desplazamiento X e Y del balón.
+La salida del balón se detecta cuando la distancia balón-muñeca pasa de 10 unidades (`HS_SEP_THR`, 10/64 = 0,156 alturas, la misma distancia que los 20/128 de antes). Cinco cuadros después (`HS_POST`, unos 167 ms) el Arduino calcula las características: codo mínimo al cargar, codo al soltar, rodilla mínima, tronco y muñeca al soltar, ángulo de salida y desplazamiento X e Y del balón.
 
 **Arduino a PC: una línea por tiro (sketch principal).**
 
@@ -209,6 +209,8 @@ python pc/kappa.py dataset/raw/S01_serie01_thomas.csv dataset/raw/S01_serie01_an
 ```
 
 Teclas del visor: `1` entró, `0` falló, `x` no era tiro; luego `Enter` acepta el cuadro de salida del sistema, `m` usa el cuadro que se está viendo, o se escribe el número. `kappa.py` da el kappa de Cohen, el acuerdo del cuadro de salida (la guía pide el sistema a 2 cuadros o menos del ojo en 8 de 10 tiros), pregunta por cada desacuerdo y escribe el `S01_serie01.csv` consensuado (guarda antes una copia `.orig.csv`). Después se vuelve a correr el paso 2 para que los `_tiros.csv` tomen las etiquetas nuevas.
+
+**Regla de consenso para clips cortados.** Si el clip se corta justo después de que el balón golpea el aro o el tablero, pero su trayectoria descendente dentro del cilindro del aro hace inequívoco que el tiro entra, debe etiquetarse como ANOTADO (`1`); solo se descarta el clip (`x`) si el corte ocurre antes de que el balón alcance el plano del aro o si el desenlace queda genuinamente ambiguo.
 
 ### 4. Entrenar y evaluar
 

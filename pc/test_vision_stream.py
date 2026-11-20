@@ -89,10 +89,11 @@ class PruebasCalibracionYMedida(unittest.TestCase):
         v = m.paso(pose(), [balon], 1920)
         self.assertEqual(v[0], 180)                                   # codo
         self.assertEqual(v[1], 180)                                   # rodilla
-        self.assertEqual(v[2], 128)                                   # tronco 0°
-        self.assertEqual(v[3], round(0.45 * 128))                     # muñeca a 0,45 de la altura
-        self.assertEqual(v[4], round(128 + 20 / 600 * 128))           # balón x
-        self.assertEqual(v[5], round(0.65 * 128))                     # balón y
+        U, C = ref.UNIDAD, ref.CENTRO                                 # 64 por altura, centro 128
+        self.assertEqual(v[2], C)                                     # tronco 0°
+        self.assertEqual(v[3], round(0.45 * U))                       # muñeca a 0,45 de la altura
+        self.assertEqual(v[4], round(C + 20 / 600 * U))               # balón x
+        self.assertEqual(v[5], round(0.65 * U))                       # balón y
 
     def test_medidor_codo_90_y_sin_balon(self):
         m = VS.Medidor(VE.Calibracion(600, 900, 500), "derecho")
