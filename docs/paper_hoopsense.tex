@@ -51,8 +51,7 @@ ring buffer, detects the ball release, computes eight kinematic features with in
 only, and runs an int8 8-8-1 multilayer perceptron stored in Flash. The result goes to a 16$\times$2 LCD and to a coach dashboard built on a hand-written hash table
 and a size-3 min-heap. The inference firmware uses 6{,}884~B of Flash (22.4\%) and 699~B of SRAM (34.1\%).
 The C implementation reproduces a Python reference bit for bit, and the int8 model agrees with
-its float32 counterpart on 100.0\% of the test shots evaluated so far. Latency, energy and
-accuracy on the final real-shot dataset are reported as pending.
+its float32 counterpart on 91.9\% of the held-out shooter test set ($n=74$ shots from S03, trained on $n=65$ shots from S01--S02). On-board latency, INA219 energy benchmarks, and final dual-annotator consensus are reported as pending.
 \end{abstract}
 
 \begin{IEEEkeywords}
@@ -515,10 +514,10 @@ Current, idle / continuous inference (mA) & \tbd \\
 Power, idle / continuous inference (mW) & \tbd \\
 Energy per inference, total / net ($\mu$J) & \tbd \\
 Cohen's kappa, release-frame agreement ($\le$2 frames) & \tbd \\
-Real shots / shooters in the final dataset & \tbd \\
-Accuracy (95\% CI), macro F1, AUC, int8 & \tbd \\
-Majority-class and logistic-regression baselines & \tbd \\
-Accuracy vs. frames after release (1--5) & \tbd \\
+Real shots / shooters (preliminary single-annotator) & 139 (66 made, 73 missed) / 3 (S01--S03) \\
+Accuracy (95\% CI), macro F1, AUC, int8 (test S03, $n=74$) & 0.473 (0.36--0.59), 0.471, 0.505 \\
+Majority-class / logistic baselines (test S03, $n=74$) & Acc. 0.459 (F1 0.315) / Acc. 0.486 (AUC 0.668) \\
+Accuracy vs. frames after release (1--5 frames, int8) & 0.554 / 0.581 / 0.541 / 0.446 / 0.473 \\
 \bottomrule
 \end{tabular}
 \end{table}
