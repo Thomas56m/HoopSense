@@ -114,10 +114,9 @@ def aplicar(fila, resultado, cuadro_ojo):
 
 def franja_a_tapar(alto_video, alto_original=1080):
     """Filas del video de control donde vision_extract.py escribe 'tiro N: prob ... real: ...'
-    (texto en y=175 con escala 1.3, en coordenadas del video original)."""
+    (cubre desde la parte superior hasta y=200 escalado en coordenadas del video original)."""
     f = alto_video / alto_original
-    return int(135 * f), int(195 * f)
-
+    return 0, int(200 * f)
 
 # ---------------------------------------------------------------- visor (OpenCV)
 
