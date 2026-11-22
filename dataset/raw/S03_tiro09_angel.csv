@@ -1,4 +1,4 @@
 tiro,resultado,posicion,cuadro_salida_sistema,cuadro_salida_ojo,anotador,nota
-1,,tiro_libre,133,,angel,
-2,,tiro_libre,163,,angel,
-3,,tiro_libre,198,,angel,
+1,1,tiro_libre,133,133,angel,
+2,x,falsa_deteccion,163,,angel,
+3,x,falsa_deteccion,198,,angel,
