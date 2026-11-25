@@ -1,0 +1,4 @@
+tiro,resultado,posicion,cuadro_salida_sistema,cuadro_salida_ojo,anotador,nota
+1,0,tiro_libre,72,72,consenso,
+2,,falsa_deteccion,135,,consenso,
+3,,falsa_deteccion,145,,consenso,

@@ -1,0 +1,4 @@
+tiro,resultado,posicion,cuadro_salida_sistema,cuadro_salida_ojo,anotador,nota
+1,1,tiro_libre,133,133,consenso,desacuerdo resuelto (0 vs 1)
+2,,falsa_deteccion,163,,consenso,desacuerdo resuelto (0 vs x)
+3,,falsa_deteccion,198,,consenso,desacuerdo resuelto (0 vs x)

@@ -1,33 +1,51 @@
 # HoopSense
 
-HoopSense predice si un tiro de baloncesto va a entrar poco después de que el balón sale de la mano, antes de que llegue al aro, y señala qué parte de la mecánica se alejó más de la referencia del jugador.
+HoopSense estima si un tiro de baloncesto va a entrar poco después de que el balón sale de la mano y señala qué parte de la mecánica se alejó más de los tiros anotados del mismo jugador.
 
-El computador hace la percepción: MediaPipe para el esqueleto y YOLOv8 para el balón. El Arduino Nano (ATmega328P) recibe 8 bytes por cuadro, detecta la salida del balón, calcula 8 características y corre una red MLP 8-8-1 en int8 guardada en la Flash. La probabilidad sale por serial y en una LCD 16x2. Un tablero web compara cada tiro con la referencia del jugador (puntajes z, top 3 de desviaciones) y con los promedios de la NBA.
+El computador hace la percepción: MediaPipe para el esqueleto y YOLOv8 para el balón. Un Arduino Uno (ATmega328P, 16 MHz, 2 KB de SRAM) recibe 8 bytes por cuadro, detecta la salida del balón, calcula 8 características con aritmética entera y corre una red MLP 8-8-1 en int8 guardada en la Flash. La respuesta sale por serial y la recoge un tablero web que compara cada tiro con la referencia del jugador (puntajes z, top 3 de desviaciones, top 5 de tiros) y con los promedios de la NBA.
 
-Proyecto integrador, Universidad Santo Tomás, Tunja. Mac: Thomas (visión, dataset, entrenamiento). Windows: Ángel (placa, firmware, demo en vivo).
+Proyecto integrador, Universidad Santo Tomás, Tunja. Mac: Thomas (visión, dataset, entrenamiento). Windows: Ángel (placa, firmware, demo en vivo). El Arduino nunca se conecta al Mac.
 
-## Estado
+## Estado al 25 de noviembre de 2026
 
-| Hito | Qué cubre | Estado |
+Todo lo de esta tabla está medido y versionado. Las cifras son las mismas del paper (`docs/paper_hoopsense.tex`).
+
+| Qué | Resultado | De dónde sale |
 |---|---|---|
-| 1. El Arduino responde | Firmware, protocolo serial, tiros simulados de punta a punta | Listo. `send_fake_shots.py` sin tiros perdidos; `selftest.py` da OK en sus 4 casos |
-| 2. Video a paquetes | `vision_extract.py` con MediaPipe y YOLOv8s, escala 1/64 de la altura, video de control | Listo con la serie `S01_serie01` (10 tiros) |
-| 3. Tiros reales en la placa | Etiquetado doble con kappa, `.bin` reproducido en el Nano y comparado con Python | Herramientas listas. Falta volver a etiquetar S01 (todas las etiquetas quedaron en 1) y grabar los 200 a 300 tiros definitivos |
-| 4. Tablero | Tabla hash y montículo hechos a mano, scraper con caché de 24 h y JSON versionado, comparativa por zona y top 5 de tiros, web local | Listo, 71 pruebas |
-| 5. Mediciones | Flash/SRAM, latencia, energía por inferencia | Memoria medida. Latencia y energía tienen scripts y pruebas; falta correrlos en la placa |
+| Flash del firmware de inferencia | 6.884 / 32.256 B (21,3 %) | `arduino-cli compile --fqbn arduino:avr:uno` + `avr-size` |
+| SRAM estática | 699 / 2.048 B (34,1 %), quedan 1.349 B para la pila | igual |
+| Modelo | MLP 8-8-1, 81 parámetros, int8 en PROGMEM (368 B con la tabla sigmoide); `.tflite` int8 de 1.952 B como control | `training/train_model.py` |
+| Latencia en la placa | n = 152 (S02 y S03, pesos finales, commit `30757cb`) | `dataset/logs/latencia_inferencia.md` |
+| | media 546,6 µs, DE 27,5 µs, mediana 548,0 µs | |
+| | p95 592,0 µs, p99 607,9 µs, mín 472 µs, máx 628 µs | |
+| | 0 de 152 tiros sobre el presupuesto; el peor caso es el 1,88 % de un cuadro a 30 fps (33.333 µs) | |
+| | 8.746 ciclos en promedio y 10.048 como máximo (latencia × 16 MHz) | |
+| Carga de CPU (firmware de la demo, 20 archivos de S03 a 30 cuadros/s) | 3.722 / 3.722 cuadros procesados, 25/25 respuestas idénticas | `dataset/logs/carga_cpu.md` |
+| | cuadro sin tiro 219,7 ± 27,4 µs; cuadro del tiro 12.055 µs (decisión 531,6 µs + serial y LCD 11.524 µs), 36,4 % del cuadro como máximo | |
+| | carga media 0,90 % (0,67 % sin la línea R ni la LCD); el MLP solo (`hs_infer()`) tarda 268 µs | |
+| Energía (pila de 9 V por VIN, multímetro en serie, sin USB ni LCD) | 8,7 V; 39,5 mA en reposo y 44,0 mA en inferencia; 343,6 / 382,8 mW | `dataset/logs/energia_banco.md` |
+| | 209,2 µJ por decisión de tiro (t = 546,6 µs), 21,4 µJ netos sobre el reposo | |
+| Placa contra la referencia en Python | 152/152 respuestas idénticas (probabilidad y 8 características) en 135 archivos de S02 y S03 | `pc/compare_run.py` |
+| Dataset v2 | 141 clips, 157 detecciones, 139 tiros con etiqueta 0/1 en S01–S03 (66 anotados, 73 fallados) | `dataset/features/*_tiros.csv` |
+| Partición | 65 de entrenamiento (S01 y S02) y 74 de prueba (S03, tirador no visto); validación cruzada de 5 grupos × 5 sobre los 65 | `training/train_model.py`, `training/validacion_cruzada.py` |
+| Validación (MLP, 25 grupos) | exactitud 0,396 ± 0,128, AUC 0,342 ± 0,144; clase mayoritaria 0,600 | `training/validacion_cruzada.md` |
+| Acuerdo entre anotadores | kappa S03 = 0,9151 (Po 94,6 %, n = 92), S02 = 0,6571 (n = 60), S01 = 1,0000 (n = 5), global = 0,8411 (Po 90,4 %, n = 157) | `pc/kappa_resumen.py` |
+| Modelo en la prueba (S03) | int8 del firmware: exactitud 0,473 (IC 95 % 0,36–0,59), F1 macro 0,471, AUC 0,505; acuerdo con float32 91,9 % | `training/evaluacion.md` |
+| | TFLite int8: exactitud 0,514 (0,40–0,62), F1 macro 0,510, AUC 0,520; acuerdo con el firmware 90,5 % | `training/evaluacion_tflite.md` |
+| | Regresión logística: AUC 0,668. Ventana de salida: el int8 llega a 0,581 con 2 cuadros (67 ms) | `training/evaluacion.md` |
+| Análisis sin reentrenar | con etiquetas de consenso el int8 da AUC 0,538 (n = 71); `vel_y` sola da AUC 0,66–0,70 dentro de cada tirador y 0,59 juntándolos | `training/analisis_generalizacion.md` |
+| Pruebas | 206 pasan; `selftest.py` OK en sus 4 escenarios de 300 tiros | `python -m pytest -q` |
 
-Números verificados en macOS con `arduino-cli compile --fqbn arduino:avr:nano` y `avr-size`:
+El dataset v1 era `S01_serie01` en escala 1/128; quedó en `dataset/excluidos/` junto con cuatro clips de S01 que eran copias de otro. La v2 usa 1/64 de la estatura en todos los clips.
 
-| Firmware | Flash (.text + .data) | SRAM estática (.data + .bss) | SRAM libre |
-|---|---|---|---|
-| Principal (`firmware/hoopsense`, con LCD) | 6.884 / 30.720 B (22 %) | 699 / 2.048 B (34 %) | 1.349 B |
-| Energía (`firmware/energia`, con INA219) | 6.386 / 30.720 B (20 %) | 426 / 2.048 B (20 %) | 1.622 B |
+La placa es un **Arduino Uno**. Todas las mediciones (memoria, latencia, carga, energía y las 152 respuestas idénticas) se hicieron en ella.
 
-El límite de 30.720 B es el que declara la placa Nano en `arduino-cli`; el chip tiene 32.768 B y el resto lo ocupa el bootloader. Los pesos del modelo (368 B) y la tabla de arcotangente (65 B) van en PROGMEM, así que no gastan SRAM.
+Las métricas del modelo usan las etiquetas del primer anotador. El consenso (`dataset/raw/<serie>.csv`) cambió 15 etiquetas y todavía no se pasó a los `_tiros.csv`. No se reentrena para no invalidar lo que ya se midió en la placa; el paper lo dice en la sección de limitaciones.
 
-La inferencia int8 del firmware coincide en un 100,0 % con el modelo float32 (`selftest.py`, `train_model.py` y `evaluar.py`).
+## Lo que falta
 
-El modelo exportado hoy se entrenó con `--demo-mix` (tiros reales más simulados). Sirve para probar la cadena completa. Para el informe hay que reentrenar solo con tiros reales.
+1. **Video de respaldo** de 5 minutos como máximo, en MP4: un video de S03 pasando por la visión, la placa y el tablero (`vision_stream.py --video ... --port COMx --sin-ventana` y `app.py --sin-red`). Sin caras reconocibles.
+2. Commit, push y etiqueta `dataset-v2`. El repositorio queda privado; el paper dice que el código y los datos están disponibles a solicitud.
 
 ## Carpetas
 
@@ -35,39 +53,41 @@ El modelo exportado hoy se entrenó con `--demo-mix` (tiros reales más simulado
 firmware/
   hoopsense/        sketch principal y núcleo en C (buffer circular de 40 cuadros, deque del mínimo,
                     8 características, MLP int8). model_weights.h y hs_atan_lut.h se generan, no se editan
-  energia/          sketch aparte para medir corriente y potencia con el INA219
+  energia/          sketch aparte para medir corriente y potencia (mismo núcleo y pesos); alterna 5 s de reposo y 5 s de inferencia
+  carga/            firmware de la demo con un cronómetro (Timer1 y micros()) para medir la carga de CPU
   host/             el mismo núcleo compilado para el PC: host_main.c (selftest) y host_serial.c (Arduino virtual)
-  medir_memoria.py  Flash y SRAM sin placa (arduino-cli + avr-size + avr-nm)
+  medir_memoria.py  Flash y SRAM sin placa (arduino-cli + avr-size + avr-nm) y desglose por partes
 pc/                 visión, serial y mediciones
-  vision_extract.py   video del iPhone -> paquetes .bin, CSV por cuadro y por tiro, video de control
-  vision_live.py      prueba de cámara y MediaPipe en vivo
+  vision_extract.py   video -> paquetes .bin, CSV por cuadro y por tiro, video de control
   vision_stream.py    puente en vivo: cámara -> paquetes por serial -> respuestas del Arduino
   arduino_virtual.py  Arduino de mentira sobre un puerto serial virtual (macOS/Linux)
   etiquetar.py        etiquetado a ciegas sobre el video de control
   kappa.py            kappa de Cohen entre dos anotadores y CSV de etiquetas consensuado
+  kappa_resumen.py    kappa por serie y global (Tabla VIII)
   send_file.py        reproduce un .bin en la placa y guarda las respuestas
-  send_fake_shots.py  tiros simulados por serial
   compare_run.py      compara las respuestas de la placa con hoopsense_ref.py
-  analizar_latencia.py, medir_energia.py   tablas y gráficas del Hito 5
+  analizar_latencia.py, medir_energia.py   latencia y energía
+  medir_carga.py      reproduce .bin a 30 cuadros/s con firmware/carga y calcula la carga de CPU
   hoopsense_ref.py    el núcleo reescrito en Python, la referencia de todo
-  sim.py, ports.py, selftest.py, make_packets_file.py
+  test_camara.py      script manual de cámara (no es prueba unitaria; pytest lo ignora)
 training/
-  make_placeholder_model.py  modelo de prueba y formato de cuantización
-  train_model.py             entrena en Keras, valida con TFLite y exporta al firmware
-  evaluar.py                 exactitud, F1, AUC, matriz de confusión, líneas base y ventana post-salida
+  train_model.py      entrena en Keras, valida con TFLite y exporta al firmware
+  evaluar.py          exactitud, F1, AUC, matriz de confusión, líneas base y ventana post-salida
+  evaluar_tflite.py   métricas del .tflite exportado sobre la misma prueba, sin reentrenar
+  validacion_cruzada.py       validación cruzada del MLP sobre S01+S02 (necesita TensorFlow) y diagnóstico con logística
+  analisis_generalizacion.py  análisis sin reentrenar: etiquetas de consenso, otro tirador de prueba, modelo personal, AUC por característica
 dashboard/
   tabla_hash.py, monticulo3.py   estructuras hechas a mano (sin dict ni heapq)
   tiros.py                       carga los CSV, top 3 de |z| y top 5 de tiros (montículo)
-  scraper.py                     FT%, 2P%, 3P% y FG% de la NBA, caché de 24 h y dataset/contexto_scraping.json
-  test_scraping_estructuras.py   pruebas de R5 y R6 (26)
+  scraper.py                     promedios de la NBA, caché de 24 h y JSON versionado
   app.py                         tablero web en http://127.0.0.1:8080
 dataset/
-  raw/        videos .mov (no van a git) y CSV de etiquetas
-  control/    videos de control (no van a git)
+  raw/        videos (no van a git), CSV de etiquetas por anotador y consensuados
   features/   *_cuadros.csv y *_tiros.csv
-  packets/    .bin de 8 bytes por cuadro (sí van a git)
-  logs/       respuestas de la placa, calibración, latencia
-  energia/    mediciones del INA219
+  packets/    .bin de 8 bytes por cuadro
+  logs/       respuestas de la placa, latencia, carga de CPU y energía
+docs/
+  paper_hoopsense.tex / .pdf, figuras/ (generar_figuras.py hace fig1 a fig4)
 ```
 
 ## Protocolo serial (115200 baudios)
@@ -79,37 +99,23 @@ dataset/
 | 0 | `0xFF` (cabecera) | |
 | 1 | ángulo del codo del brazo de tiro | grados |
 | 2 | ángulo de la rodilla | grados |
-| 3 | inclinación del tronco | 128 + grados (positivo hacia el aro) |
-| 4 | altura de la muñeca sobre el piso | 1/64 de la altura del jugador (hasta 3,97 alturas) |
-| 5 | posición horizontal del balón | 128 + 1/64 de la altura, positivo hacia el aro (±1,97 alturas) |
-| 6 | altura del balón sobre el piso | 1/64 de la altura del jugador. Con 1/128 el balón pasaba de 254 a los 5 cuadros de la salida y vel_x/vel_y se recortaban |
+| 3 | inclinación del tronco | 128 + grados |
+| 4 | altura de la muñeca sobre el piso | 1/64 de la estatura (hasta 3,97 estaturas) |
+| 5 | posición horizontal del balón | 128 + 1/64 de la estatura (±1,97 estaturas) |
+| 6 | altura del balón sobre el piso | 1/64 de la estatura |
 | 7 | XOR de los bytes 1 a 6 | |
 
-Ningún valor de datos pasa de 254, porque 255 está reservado para la cabecera. La altura del jugador es la mediana de la distancia nariz-tobillos en los 2 primeros segundos del video, con el jugador quieto. Un paquete con el XOR malo se descarta y suma al contador de paquetes malos.
+Ningún dato pasa de 254, porque 255 es la cabecera. Un paquete con el XOR malo se descarta. La salida del balón se detecta cuando la distancia balón-muñeca pasa de 10 unidades (`HS_SEP_THR`, 10/64 = 0,156 estaturas, la misma distancia que los 20/128 de la escala vieja). Cinco cuadros después (`HS_POST`, 167 ms) el Arduino calcula las características y corre la red.
 
-La salida del balón se detecta cuando la distancia balón-muñeca pasa de 10 unidades (`HS_SEP_THR`, 10/64 = 0,156 alturas, la misma distancia que los 20/128 de antes). Cinco cuadros después (`HS_POST`, unos 167 ms) el Arduino calcula las características: codo mínimo al cargar, codo al soltar, rodilla mínima, tronco y muñeca al soltar, ángulo de salida y desplazamiento X e Y del balón.
+**Arduino a PC, una línea por tiro:** `R,prob,f0,f1,f2,f3,f4,f5,f6,f7,us`. `prob` va de 0 a 100 y `us` es lo que tardó `hs_feed_byte()` en el cuadro que cierra el tiro, medido con `micros()` (de 4 en 4 µs). No incluye la visión ni el serial.
 
-**Arduino a PC: una línea por tiro (sketch principal).**
-
-```
-R,prob,f0,f1,f2,f3,f4,f5,f6,f7,us
-```
-
-`prob` va de 0 a 100. `f0..f7` son las características en el orden de arriba. `us` es lo que tardó `hs_feed_byte()` en el cuadro que cierra el tiro, medido con `micros()` (avanza de 4 en 4 µs).
-
-**Arduino a PC: una línea cada 150 ms (sketch de energía).**
-
-```
-P,modo,mV,mA,mW,us
-```
-
-`modo` es `REPOSO` (CPU dormida en idle) o `INFER` (`hs_infer()` en bucle). `us` es el tiempo medio por inferencia en esa ventana, y vale 0 en reposo. Las líneas que empiezan con `#` son comentarios.
+**Sketch de energía, una línea cada 150 ms:** `P,modo,mV,mA,mW,us`, con `modo` en `REPOSO` o `INFER`.
 
 ## Cableado
 
-Con el Nano desconectado del USB. El Arduino nunca se conecta al Mac.
+Con el Uno desconectado del USB.
 
-**LCD 16x2 directa (16 pines), modo de 4 bits.** En el sketch: `LiquidCrystal lcd(12, 11, 5, 4, 3, 2)`.
+**LCD 16x2 directa, modo de 4 bits.** En el sketch: `LiquidCrystal lcd(12, 11, 5, 4, 3, 2)`.
 
 | Pin LCD | Va a |
 |---|---|
@@ -127,186 +133,102 @@ Con el Nano desconectado del USB. El Arduino nunca se conecta al Mac.
 | 15 A | 5V a través de 220 Ω |
 | 16 K | GND |
 
-Si se enciende pero no muestra texto, primero el contraste (potenciómetro). Después, revisar RS, E y el orden de D4 a D7, que van al revés de los pines del Nano.
+Si enciende pero no muestra texto, lo primero es el contraste. Si muestra una fila de cuadros negros, la LCD no se inicializó: revisar RS, E y el orden de D4 a D7, que van al revés de los pines del Uno.
 
-**INA219 (I2C, dirección 0x40).**
-
-| INA219 | Va a |
-|---|---|
-| VCC | 5V del Nano |
-| GND | GND |
-| SDA | A4 |
-| SCL | A5 |
-| VIN+ | positivo de la fuente externa de 7 a 9 V |
-| VIN− | pin VIN del Nano |
-
-La tierra de la fuente se une con GND del Nano. Así toda la corriente de la placa pasa por el shunt de 0,1 Ω y el USB queda solo para el serial (con 9 V en VIN el regulador entrega los 5 V y el USB casi no aporta). Si el Nano se alimenta solo por USB, el INA219 mide cerca de 0 y `medir_energia.py` lo avisa. Para medir, desconectar la LCD o al menos su luz de fondo.
-
-D0 y D1 quedan para el serial USB y D13 para el LED de la placa.
+**Energía (así se midió).** Pila de 9 V al pin VIN del Uno, con el multímetro en serie en el positivo (punta roja en mA, escala de 200 mA DC; punta negra a VIN) y el negativo de la pila a GND. USB y LCD desconectados. El voltaje se mide después entre VIN y GND con el multímetro en modo voltaje y un cable en lugar del amperímetro. El sketch también admite un INA219 (I2C 0x40: SDA a A4, SCL a A5, VIN+ a la fuente y VIN− al VIN del Uno), pero las cifras del paper salieron del multímetro.
 
 ## Instalación
 
-**Mac (visión y mediciones).**
+**Mac, visión:**
 
 ```bash
-python3.12 -m venv ~/hoopsense-env
-source ~/hoopsense-env/bin/activate
-pip install mediapipe ultralytics opencv-python pyserial matplotlib "numpy<2"
-cd pc/models && python -c "from ultralytics import YOLO; YOLO('yolov8s.pt'); YOLO('yolov8n.pt')" && cd ../..
-curl -L -o pc/models/pose_landmarker_full.task https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_full/float16/latest/pose_landmarker_full.task
+python3.12 -m venv ~/hoopsense-env && source ~/hoopsense-env/bin/activate
+pip install mediapipe ultralytics opencv-python pyserial matplotlib "numpy<2" pytest
 ```
 
-Si `pip` deja numpy 2 y MediaPipe falla al importar, repetir `pip install "numpy<2"`.
-
-**Mac (entrenamiento, en otro entorno).** TensorFlow choca con MediaPipe y torch por las versiones de numpy y protobuf.
+**Mac, entrenamiento (otro entorno, TensorFlow choca con MediaPipe):**
 
 ```bash
-python3.12 -m venv ~/hoopsense-train
-source ~/hoopsense-train/bin/activate
+python3.12 -m venv ~/hoopsense-train && source ~/hoopsense-train/bin/activate
 pip install tensorflow numpy
 ```
 
-**Windows (placa y demo).**
+**Windows, placa y demo:** `py -m pip install pyserial mediapipe ultralytics opencv-python`. En el Arduino IDE 2.x, placa "Arduino Uno".
 
-```bat
-py -m pip install pyserial mediapipe ultralytics opencv-python
-```
+## Reproducir las tablas del paper
 
-En el Arduino IDE 2.x, placa "Arduino Nano". `LiquidCrystal` y `Wire` vienen con el IDE.
+Todo se corre desde la raíz del repositorio.
 
-## Pruebas
+**Pruebas (206) y núcleo C contra Python:**
 
 ```bash
-python pc/selftest.py                                   # núcleo en C contra Python, 4 escenarios (necesita gcc)
-python -m unittest discover -s pc -p "test_*.py" -v     # kappa, energía, latencia, puente en vivo
-python -m unittest discover -s training -v              # evaluación (no necesita TensorFlow)
-python -m unittest discover -s dashboard -v             # tabla hash, montículo, tiros, scraper, tablero
+python -m pytest -q
+python pc/selftest.py          # 4 escenarios de 300 tiros; necesita gcc
 ```
+
+**Memoria (Tabla V y Fig. 3):**
+
+```bash
+python3 firmware/medir_memoria.py                # deja firmware/memoria_hito5.md (FQBN arduino:avr:uno por defecto)
+arduino-cli compile --fqbn arduino:avr:uno firmware/hoopsense   # cifras totales
+```
+
+**Latencia (Tabla VI y Fig. 4).** En Windows, con la placa, se reproduce cada `.bin` de S02 y S03:
+
+```powershell
+Get-ChildItem dataset\packets\S0[23]_*.bin | ForEach-Object {
+  python pc\send_file.py $_.FullName --port COM3 --out ("dataset\logs\resp_" + $_.BaseName + ".csv") }
+python pc\analizar_latencia.py dataset\logs\resp_S02_*.csv dataset\logs\resp_S03_*.csv
+```
+
+Deja `dataset/logs/latencia_inferencia.md`, `.json` y `.png`. La figura en inglés del paper sale de `python docs/figuras/generar_figuras.py` (función `fig4`). La medición anterior con n = 163 se descartó porque mezclaba respuestas de un firmware viejo.
+
+**Carga de CPU (Tabla VII).** En Windows, con `firmware/carga/carga.ino` cargado:
+
+```powershell
+python pc\medir_carga.py --port COM3        # 20 archivos de S03, unos 3 minutos
+```
+
+Deja `dataset/logs/carga_cpu.md`, `.json` y `_crudo.txt`. Sin placa, `python pc/medir_carga.py --desde dataset/logs/carga_cpu_crudo.txt` rehace las cuentas desde las líneas crudas. Después hay que volver a cargar `hoopsense.ino`.
+
+**Energía (Tabla VIII).** Con `firmware/energia/energia.ino` y el montaje de la sección Cableado: corriente en reposo y en inferencia, voltaje en VIN y las líneas `P,INFER` del Monitor Serie. Las cuentas están en `dataset/logs/energia_banco.md`.
+
+**Placa contra Python (Tabla IX):**
+
+```bash
+for r in dataset/logs/resp_S0[23]_*.csv; do b=$(basename "$r" .csv); \
+  python pc/compare_run.py "dataset/packets/${b#resp_}.bin" "$r"; done | grep -c IDÉNTICOS
+```
+
+Debe dar 135 (los 135 archivos, con 152 tiros en total).
+
+**Acuerdo entre anotadores (Tabla X):**
+
+```bash
+python pc/kappa_resumen.py
+```
+
+**Evaluación del modelo (Tablas XI y XII) y validación:**
+
+```bash
+python training/evaluar.py --csv "dataset/features/*_tiros.csv"   # int8 del firmware, float32, logística, ventana 1-5 cuadros
+python training/evaluar_tflite.py       # fila TFLite int8 (TensorFlow o pip install ai-edge-litert)
+python training/validacion_cruzada.py   # validación cruzada del MLP (entorno con TensorFlow)
+python training/analisis_generalizacion.py   # análisis sin reentrenar (sin TensorFlow)
+```
+
+El `--csv` hace falta fuera del Mac de Thomas, porque `training/modelo_float.json` guardó la ruta absoluta de los CSV. Con él, `evaluacion.md` sale idéntica a la versionada. Ninguno de los dos reentrena ni toca `model_weights.h`, `pc/model.json` ni el `.tflite`. `train_model.py --no-exportar` sí reentrena; desde esta versión escribe su `.tflite` de prueba en una carpeta temporal y no pisa el exportado.
+
+**Promedios de la NBA (Tabla XIII):** `dataset/contexto_scraping.json`, versión 3 (18 de noviembre de 2026).
 
 ## Flujo completo
 
-### 1. Grabar
+1. **Grabar.** Teléfono en trípode a 5 m del tirador, a 1,5 m de altura, perpendicular a la línea de tiro, exposición y enfoque bloqueados, H.264, aro a la derecha del encuadre. Si el clip arranca con el tirador quieto, los 2 primeros segundos sirven para calibrar; si no, `vision_extract.py` puede reutilizar la calibración de otro clip de la misma sesión.
+2. **Extraer.** `python pc/vision_extract.py dataset/raw/S03_tiro01.mp4 --lado derecho --aro derecha`. Escribe el `.bin`, los CSV por cuadro y por tiro, y el video de control.
+3. **Etiquetar a ciegas.** `python pc/etiquetar.py <video de control> <csv> --anotador thomas` (y luego `angel`), después `python pc/kappa.py <csv thomas> <csv angel>`. Teclas: `1` entró, `0` falló, `x` no era tiro.
 
-iPhone 11 en trípode a 5 m del tirador, a 1,5 m de altura, perpendicular a la línea de tiro, 1080p a 60 fps, lente 1x, formato "Más compatible" (H.264), exposición y enfoque bloqueados. El aro a la derecha del encuadre. El tirador se queda quieto de cuerpo entero los 2 primeros segundos. El video va a `dataset/raw/S01_serie01.mov` (tirador 01, serie 01) con su CSV de etiquetas al lado (`tiro,resultado,posicion`).
-
-### 2. Extraer
-
-```bash
-python pc/vision_extract.py dataset/raw/S01_serie01.mov --lado derecho --aro derecha \
-       --pose-modelo pc/models/pose_landmarker_full.task
-```
-
-Escribe `dataset/packets/S01_serie01.bin`, `dataset/features/S01_serie01_cuadros.csv`, `S01_serie01_tiros.csv` y el video de control en `dataset/control/`. Por defecto usa `yolov8s.pt`, `--conf 0.10` e `--imgsz 640`. Si el balón se pierde en vuelo, probar `--imgsz 960`.
-
-### 3. Etiquetar a ciegas y medir el acuerdo
-
-Cada uno por separado, sobre el video de control (la franja con la etiqueta anterior se tapa):
-
-```bash
-python pc/etiquetar.py dataset/control/S01_serie01_control.mp4 dataset/raw/S01_serie01.csv --anotador thomas
-python pc/etiquetar.py dataset/control/S01_serie01_control.mp4 dataset/raw/S01_serie01.csv --anotador angel
-python pc/kappa.py dataset/raw/S01_serie01_thomas.csv dataset/raw/S01_serie01_angel.csv
-```
-
-Teclas del visor: `1` entró, `0` falló, `x` no era tiro; luego `Enter` acepta el cuadro de salida del sistema, `m` usa el cuadro que se está viendo, o se escribe el número. `kappa.py` da el kappa de Cohen, el acuerdo del cuadro de salida (la guía pide el sistema a 2 cuadros o menos del ojo en 8 de 10 tiros), pregunta por cada desacuerdo y escribe el `S01_serie01.csv` consensuado (guarda antes una copia `.orig.csv`). Después se vuelve a correr el paso 2 para que los `_tiros.csv` tomen las etiquetas nuevas.
-
-**Regla de consenso para clips cortados.** Si el clip se corta justo después de que el balón golpea el aro o el tablero, pero su trayectoria descendente dentro del cilindro del aro hace inequívoco que el tiro entra, debe etiquetarse como ANOTADO (`1`); solo se descarta el clip (`x`) si el corte ocurre antes de que el balón alcance el plano del aro o si el desenlace queda genuinamente ambiguo.
-
-### 4. Entrenar y evaluar
-
-```bash
-source ~/hoopsense-train/bin/activate
-python training/train_model.py                     # solo tiros reales (el que va al informe)
-python training/train_model.py --demo-mix 600      # mientras se graban los tiros definitivos
-python pc/selftest.py
-python training/evaluar.py
-```
-
-`train_model.py` separa la prueba por tirador si hay dos o más (si hay uno solo, al azar estratificado y lo advierte), entrena el MLP en Keras, lo valida en int8 con TensorFlow Lite y exporta `firmware/hoopsense/model_weights.h`, `pc/model.json`, `training/hoopsense_int8.tflite` y `training/modelo_float.json`. `evaluar.py` usa la misma partición y deja `training/evaluacion.md` y `.json`: exactitud con intervalo de Wilson, F1 macro, F1 de anotados, AUC y matriz de confusión para int8 y float32, contra la clase mayoritaria y una regresión logística, y la exactitud con 1 a 5 cuadros después de la salida.
-
-Después de exportar, Ángel vuelve a cargar el sketch para que la placa tenga los pesos nuevos.
-
-### 5. Probar en la placa (Windows)
-
-```bat
-git pull
-python pc\send_file.py dataset\packets\S01_serie01.bin --port COM3 --out dataset\logs\resp01.csv
-python pc\compare_run.py dataset\packets\S01_serie01.bin dataset\logs\resp01.csv
-```
-
-`compare_run.py` debe decir IDÉNTICOS. Si `--port` se omite, el script busca el Arduino solo; `python pc\ports.py` lista los puertos.
-
-### 6. Demo en vivo
-
-En Windows, con la placa y la cámara (webcam, Iriun o Camo):
-
-```bat
-python pc\vision_stream.py --port COM3 --camara 0 --tirador S02
-python dashboard\app.py
-```
-
-Abrir `http://127.0.0.1:8080/?auto=3` para que el tablero se recargue cada 3 s. Con la cámara hay que pararse quieto de cuerpo entero y pulsar `c` para calibrar; la calibración queda en `dataset/logs/calibracion.json` y se reutiliza con `--calibracion`. Teclas: `c` calibrar, `d` cambiar de brazo, `q` salir.
-
-En macOS sin placa, con el Arduino virtual (mismo núcleo en C, compilado para el PC):
-
-```bash
-python pc/arduino_virtual.py                                                     # terminal 1
-python pc/vision_stream.py --port /tmp/hoopsense_arduino \
-       --video dataset/raw/S01_serie01.mov --tirador S01                         # terminal 2
-python dashboard/app.py                                                          # terminal 3
-```
-
-Cada respuesta se compara con `hoopsense_ref.py` y la pantalla muestra OK o DIFIERE. Quedan `dataset/logs/live_resp.csv`, `live_resp_R.csv` (solo líneas R), `dataset/features/<tirador>_live<fecha>_tiros.csv` para el tablero y `dataset/packets/live_<fecha>.bin`. En vivo se usa `yolov8n.pt`: el firmware espera 30 cuadros por segundo y conviene que la ventana muestre al menos 25. Si Windows no llega, la visión corre en el Mac y Ángel reproduce el `.bin` (plan B2 de la guía).
-
-### 7. Medir (Hito 5)
-
-**Memoria, en el Mac:**
-
-```bash
-python firmware/medir_memoria.py
-```
-
-Compila el sketch completo, una copia sin LCD y una con el núcleo vacío para separar por diferencia lo que ocupa cada parte. Deja `firmware/memoria_hito5.md`.
-
-**Latencia, con las respuestas de la placa:**
-
-```bash
-python pc/analizar_latencia.py dataset/logs/resp*.csv
-python pc/analizar_latencia.py --simular            # vista previa sin placa
-```
-
-Deja `dataset/logs/latencia_inferencia.png`, `.md` y `.json` con media, desviación, p50, p95, p99, mínimo, máximo y el margen frente a un cuadro a 30 fps (33.333 µs). Ese tiempo es solo el del Arduino; no incluye la visión ni el envío por serial.
-
-**Energía, con el INA219 (Windows):**
-
-```bash
-python pc/medir_energia.py --preparar-sketch        # en el Mac, antes de pasarle el sketch a Ángel
-```
-
-```bat
-python pc\medir_energia.py --port COM3 --segundos 60
-```
-
-El sketch `firmware/energia/energia.ino` alterna 5 s en reposo y 5 s de inferencia continua. El script descarta la lectura de cada transición y calcula media y desviación de V, mA y mW por modo, la potencia neta, y la energía por inferencia total y neta en µJ (mW × µs / 1000). Guarda CSV, Markdown y JSON en `dataset/energia/`. Con `--simular` se prueba sin hardware.
-
-### 8. Tablero
-
-```bash
-python dashboard/scraper.py               # usa la caché si tiene menos de 24 h
-python dashboard/scraper.py --actualizar  # descarga y versiona dataset/contexto_scraping.json
-python dashboard/scraper.py --resumen     # benchmarks por zona, sin red
-python dashboard/app.py              # http://127.0.0.1:8080
-```
-
-Filtra por jugador, muestra el % de acierto contra el FT% de la NBA y, para cada tiro, la probabilidad y las 3 características con mayor |z| frente a los tiros anotados del mismo jugador. Si no hay red usa la última caché, y si nunca se descargó, valores aproximados marcados como tales. `dashboard/cache_referencias.json` va en git para que el demo funcione sin internet.
-
-Cada descarga también queda en `dataset/contexto_scraping.json`: versión, fecha ISO, URL y huella SHA-256 de los datos (si alguien los cambia a mano, se descarta). Si no hay red ni caché, el tablero usa ese archivo antes que los valores aproximados. Los porcentajes se cargan por zona en la `TablaHash` (tiro libre → FT%, media distancia → 2P%, triple → 3P%) y la tarjeta **Comparativa por zona** los consulta en O(1) promedio para el jugador elegido. **Top 5 tiros de la sesión** usa `MonticuloK(5)`: recorre los n tiros en O(n log 5) con memoria O(5) y ordena la salida en O(5 log 5). El puntaje es 0,6 × probabilidad del modelo + 0,4 × estabilidad angular, con estabilidad = 1 / (1 + media de |z| de los cinco ángulos).
-
-## Pendiente para la entrega
-
-- Volver a etiquetar `S01_serie01` con `etiquetar.py` y `kappa.py`.
-- Grabar los 200 a 300 tiros definitivos con al menos 2 tiradores, para que la prueba sea con un tirador no visto.
-- Reentrenar sin `--demo-mix`, correr `evaluar.py` y cargar el modelo en la placa.
-- Correr `send_file.py` y `compare_run.py` con los `.bin` reales.
-- Medir latencia y energía en el Nano.
-- Soldar los pines de la LCD y del INA219 y montar el demo.
+   **Regla de consenso para clips cortados.** Si el clip se corta justo después de que el balón golpea el aro o el tablero, pero su trayectoria descendente dentro del cilindro del aro hace inequívoco que el tiro entra, se etiqueta como ANOTADO (`1`); solo se descarta (`x`) si el corte ocurre antes de que el balón alcance el plano del aro o si el desenlace queda genuinamente ambiguo.
+4. **Entrenar y evaluar.** `python training/train_model.py` (exporta al firmware), luego `python pc/selftest.py` y `python training/evaluar.py`. Después de exportar hay que volver a cargar el sketch y repetir la réplica en la placa.
+5. **Probar en la placa (Windows).** `python pc\send_file.py <bin> --port COM3 --out <csv>` y `python pc\compare_run.py <bin> <csv>`, que debe decir IDÉNTICOS.
+6. **Demo.** `python pc\vision_stream.py --port COM3 --camara 0 --tirador S03` y `python dashboard\app.py`; abrir `http://127.0.0.1:8080/?auto=3`. Sin cámara, se reproduce un `.bin` de S03 con `send_file.py`. No usar `send_fake_shots.py` en la demo: con el modelo final esos tiros simulados salen en 0 %.
+7. **Tablero.** `python dashboard/scraper.py --actualizar` descarga y versiona los promedios (respeta `robots.txt`, espera 3 s, caché de 24 h). La tabla hash indexa tiros y referencias; el montículo guarda el top 3 de |z| por tiro y el top 5 de tiros de la sesión (0,6 × probabilidad + 0,4 × estabilidad angular).

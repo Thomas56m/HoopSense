@@ -1,0 +1,231 @@
+{
+  "archivos": 20,
+  "cuadros_enviados": 3722,
+  "cuadros_procesados": 3722,
+  "cuadros_perdidos": 0,
+  "tiros": 25,
+  "archivos_identicos": 20,
+  "archivos_comparados": 20,
+  "cuadro_sin_tiro_ciclos": {
+    "n": 3697,
+    "media": 3515.625101433595,
+    "de": 437.8237374853918,
+    "min": 1336,
+    "p50": 3419.0,
+    "p95": 4320.4,
+    "max": 5563
+  },
+  "cuadro_sin_tiro_us": {
+    "n": 3697,
+    "media": 219.72656883959968,
+    "de": 27.363983592836988,
+    "min": 83.5,
+    "p50": 213.6875,
+    "p95": 270.025,
+    "max": 347.6875
+  },
+  "cuadro_con_tiro_nucleo_ciclos": {
+    "n": 25,
+    "media": 8505.16,
+    "de": 477.3823310513283,
+    "min": 7504,
+    "p50": 8505.0,
+    "p95": 9204.199999999999,
+    "max": 9265
+  },
+  "cuadro_con_tiro_nucleo_us": {
+    "n": 25,
+    "media": 531.5725,
+    "de": 29.83639569070802,
+    "min": 469.0,
+    "p50": 531.5625,
+    "p95": 575.2624999999999,
+    "max": 579.0625
+  },
+  "cuadro_con_tiro_salida_us": {
+    "n": 25,
+    "media": 11523.68,
+    "de": 42.87843280718175,
+    "min": 11484.0,
+    "p50": 11540.0,
+    "p95": 11586.4,
+    "max": 11660.0
+  },
+  "cuadro_con_tiro_total_us": {
+    "n": 25,
+    "media": 12055.2525,
+    "de": 43.703619314032025,
+    "min": 11961.0,
+    "p50": 12057.625,
+    "p95": 12122.1,
+    "max": 12134.625
+  },
+  "cuadro_us": 33333.333333333336,
+  "carga_media_pct": 0.8976709598334228,
+  "carga_media_sin_salida_pct": 0.6654635444653412,
+  "peor_cuadro_pct": 36.403875,
+  "capacidad_cuadros_sin_tiro_por_s": 4551.110979801444,
+  "capacidad_cuadros_con_tiro_por_s": 82.40880950173573,
+  "detalle": [
+    {
+      "archivo": "dataset/packets/S03_tiro01.bin",
+      "enviados": 193,
+      "recibidos": 193,
+      "tiros": 1,
+      "respuestas": 1,
+      "identicos": true
+    },
+    {
+      "archivo": "dataset/packets/S03_tiro02.bin",
+      "enviados": 169,
+      "recibidos": 169,
+      "tiros": 1,
+      "respuestas": 1,
+      "identicos": true
+    },
+    {
+      "archivo": "dataset/packets/S03_tiro03.bin",
+      "enviados": 207,
+      "recibidos": 207,
+      "tiros": 1,
+      "respuestas": 1,
+      "identicos": true
+    },
+    {
+      "archivo": "dataset/packets/S03_tiro04.bin",
+      "enviados": 223,
+      "recibidos": 223,
+      "tiros": 1,
+      "respuestas": 1,
+      "identicos": true
+    },
+    {
+      "archivo": "dataset/packets/S03_tiro05.bin",
+      "enviados": 200,
+      "recibidos": 200,
+      "tiros": 1,
+      "respuestas": 1,
+      "identicos": true
+    },
+    {
+      "archivo": "dataset/packets/S03_tiro06.bin",
+      "enviados": 168,
+      "recibidos": 168,
+      "tiros": 1,
+      "respuestas": 1,
+      "identicos": true
+    },
+    {
+      "archivo": "dataset/packets/S03_tiro07.bin",
+      "enviados": 167,
+      "recibidos": 167,
+      "tiros": 1,
+      "respuestas": 1,
+      "identicos": true
+    },
+    {
+      "archivo": "dataset/packets/S03_tiro08.bin",
+      "enviados": 259,
+      "recibidos": 259,
+      "tiros": 1,
+      "respuestas": 1,
+      "identicos": true
+    },
+    {
+      "archivo": "dataset/packets/S03_tiro09.bin",
+      "enviados": 250,
+      "recibidos": 250,
+      "tiros": 3,
+      "respuestas": 3,
+      "identicos": true
+    },
+    {
+      "archivo": "dataset/packets/S03_tiro10.bin",
+      "enviados": 140,
+      "recibidos": 140,
+      "tiros": 1,
+      "respuestas": 1,
+      "identicos": true
+    },
+    {
+      "archivo": "dataset/packets/S03_tiro11.bin",
+      "enviados": 166,
+      "recibidos": 166,
+      "tiros": 1,
+      "respuestas": 1,
+      "identicos": true
+    },
+    {
+      "archivo": "dataset/packets/S03_tiro12.bin",
+      "enviados": 124,
+      "recibidos": 124,
+      "tiros": 1,
+      "respuestas": 1,
+      "identicos": true
+    },
+    {
+      "archivo": "dataset/packets/S03_tiro13.bin",
+      "enviados": 157,
+      "recibidos": 157,
+      "tiros": 1,
+      "respuestas": 1,
+      "identicos": true
+    },
+    {
+      "archivo": "dataset/packets/S03_tiro14.bin",
+      "enviados": 162,
+      "recibidos": 162,
+      "tiros": 1,
+      "respuestas": 1,
+      "identicos": true
+    },
+    {
+      "archivo": "dataset/packets/S03_tiro15.bin",
+      "enviados": 176,
+      "recibidos": 176,
+      "tiros": 1,
+      "respuestas": 1,
+      "identicos": true
+    },
+    {
+      "archivo": "dataset/packets/S03_tiro16.bin",
+      "enviados": 184,
+      "recibidos": 184,
+      "tiros": 1,
+      "respuestas": 1,
+      "identicos": true
+    },
+    {
+      "archivo": "dataset/packets/S03_tiro17.bin",
+      "enviados": 239,
+      "recibidos": 239,
+      "tiros": 2,
+      "respuestas": 2,
+      "identicos": true
+    },
+    {
+      "archivo": "dataset/packets/S03_tiro18.bin",
+      "enviados": 211,
+      "recibidos": 211,
+      "tiros": 2,
+      "respuestas": 2,
+      "identicos": true
+    },
+    {
+      "archivo": "dataset/packets/S03_tiro19.bin",
+      "enviados": 169,
+      "recibidos": 169,
+      "tiros": 1,
+      "respuestas": 1,
+      "identicos": true
+    },
+    {
+      "archivo": "dataset/packets/S03_tiro20.bin",
+      "enviados": 158,
+      "recibidos": 158,
+      "tiros": 2,
+      "respuestas": 2,
+      "identicos": true
+    }
+  ]
+}

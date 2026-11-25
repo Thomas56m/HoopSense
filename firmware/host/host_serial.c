@@ -1,4 +1,4 @@
-/* Arduino virtual para el PC: el MISMO núcleo del Nano, leyendo bytes por stdin y
+/* Arduino virtual para el PC: el MISMO núcleo del Uno, leyendo bytes por stdin y
    respondiendo por stdout con el formato del sketch:  R,prob,f0,...,f7,us
    (us = tiempo de hs_feed_byte medido en el PC, no en el Arduino).
    Lo compila y lo usa pc/arduino_virtual.py. */

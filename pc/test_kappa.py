@@ -229,8 +229,9 @@ class PruebasEtiquetar(unittest.TestCase):
         self.assertEqual((f["resultado"], f["posicion"], f["cuadro_salida_ojo"]), ("1", "tiro_libre", "102"))
 
     def test_franja_a_tapar(self):
-        self.assertEqual(E.franja_a_tapar(540), (67, 97))     # video de control a escala 0,5
-        self.assertEqual(E.franja_a_tapar(1080), (135, 195))
+        # desde 6e76754 se tapa desde arriba hasta y=200 (escalado), para ocultar la probabilidad
+        self.assertEqual(E.franja_a_tapar(540), (0, 100))     # video de control a escala 0,5
+        self.assertEqual(E.franja_a_tapar(1080), (0, 200))
 
 
 if __name__ == "__main__":

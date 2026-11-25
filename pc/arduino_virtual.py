@@ -10,7 +10,7 @@ Por defecto crea un par de terminales virtuales (pty) y deja un enlace fijo en
 
 Motores:
   c       (por defecto) compila firmware/host/host_serial.c con hoopsense_core.c: el mismo
-          código del Nano, con la misma salida R,prob,f0..f7,us (us medido en el PC).
+          código del Uno, con la misma salida R,prob,f0..f7,us (us medido en el PC).
   python  hoopsense_ref, paquete por paquete (igual resultado, sin compilador).
 
 Con socat, el equivalente es:

@@ -107,9 +107,9 @@ def top3(t, ref):
 # Sin JavaScript (o con movimiento reducido) los tres actos se ven uno debajo del otro y la
 # página sigue siendo usable: el selector es un formulario GET y los enlaces llevan ?auto= y ?refrescar=1.
 
-# Medidas reales del firmware (arduino-cli + avr-size, Arduino Nano). Se actualizan a mano
+# Medidas reales del firmware (arduino-cli + avr-size, Arduino Uno). Se actualizan a mano
 # si cambia el firmware; firmware/medir_memoria.py las vuelve a medir.
-FLASH_USADA, FLASH_TOTAL = 6884, 30720
+FLASH_USADA, FLASH_TOTAL = 6884, 32256
 SRAM_USADA, SRAM_TOTAL = 699, 2048
 
 CSS = r"""
@@ -896,11 +896,11 @@ def pagina(lista, resumen, refs_nba, jugador=None, auto=None, contexto=None):
                 '</i></div></div>')
     banner = ('<div class="banner"><p class="gigante">Ready<span>for court</span></p>'
               f'<div class="ficha"><div class="chip-t">{ico("chip")}<div><b>ATmega328P</b>'
-              '<span>Arduino Nano · 16 MHz · 8 bits, sin FPU</span></div></div>'
+              '<span>Arduino Uno · 16 MHz · 8 bits, sin FPU</span></div></div>'
               f'{barra_mem("Flash", FLASH_USADA, FLASH_TOTAL)}{barra_mem("SRAM", SRAM_USADA, SRAM_TOTAL)}'
               '<div class="chips"><span class="chip">0 floats</span><span class="chip">MLP 8-8-1 · int8</span>'
               '<span class="chip">81 parámetros</span><span class="chip">UART 115,200</span></div>'
-              '<p class="nota">Medido con arduino-cli y avr-size para el Arduino Nano.</p></div></div>')
+              '<p class="nota">Medido con arduino-cli y avr-size para el Arduino Uno.</p></div></div>')
     filas = []
     for t in visibles:
         ref = resumen[t.tirador].ref

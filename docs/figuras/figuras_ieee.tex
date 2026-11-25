@@ -19,10 +19,10 @@
 \begin{figure*}[t]
   \centering
   \includegraphics[width=\textwidth]{figuras/fig2_esquema_hardware.pdf}
-  \caption{Hardware interconnection. The HD44780 LCD runs in 4-bit mode on D2--D5, D11 and D12,
-  leaving A4/A5 free for the I$^2$C bus of the INA219 current sensor (address 0x40). For the
-  energy benchmark, an external 7--9~V supply feeds the Nano's VIN pin through the INA219 shunt
-  (VIN+ $\rightarrow$ VIN$-$) with a common ground, while the USB link carries only the UART data.}
+  \caption{Hardware interconnection. The HD44780 LCD runs in 4-bit mode on D2--D5, D11 and D12.
+  For the energy measurement a 9~V battery feeds the Uno's VIN pin through a digital multimeter in
+  series (DC 200~mA range) with a common ground; the USB link carries the UART data and, together
+  with the LCD, is unplugged while the current is read.}
   \label{fig:hardware}
 \end{figure*}
 
@@ -31,10 +31,10 @@
 \begin{figure}[t]
   \centering
   \includegraphics[width=\columnwidth]{figuras/fig3_jerarquia_recursos.pdf}
-  \caption{Measured static memory footprint on the ATmega328P (Arduino Nano, 30{,}720~B of
+  \caption{Measured static memory footprint on the ATmega328P (Arduino Uno, 32{,}256~B of
   usable Flash and 2{,}048~B of SRAM), obtained with \texttt{avr-size} on the
-  \texttt{arduino-cli} build. The inference firmware uses 6{,}884~B of Flash (22.4\%) and
-  699~B of SRAM (34.1\%); the INA219 benchmark firmware uses 6{,}386~B (20.8\%) and 426~B
+  \texttt{arduino-cli} build. The inference firmware uses 6{,}884~B of Flash (21.3\%) and
+  699~B of SRAM (34.1\%); the energy benchmark firmware uses 6{,}386~B (19.8\%) and 426~B
   (20.8\%). The shaded region marks the 30--80\% utilization band.}
   \label{fig:resources}
 \end{figure}

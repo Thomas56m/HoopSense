@@ -72,7 +72,7 @@ def recolectar(lineas, segundos=None, muestras=None, descartar=1, reloj=time.mon
 def lineas_serial(puerto, baudios=115200):
     import serial
     ser = serial.Serial(puerto, baudios, timeout=1)
-    time.sleep(2)                       # el Nano se reinicia al abrir el puerto
+    time.sleep(2)                       # el Uno se reinicia al abrir el puerto
     ser.reset_input_buffer()
     try:
         while True:
@@ -138,7 +138,7 @@ def avisos(res):
         if res["modos"][modo]["n"] < 10:
             a.append(f"pocas muestras en {modo} ({res['modos'][modo]['n']})")
     if res["modos"]["REPOSO"]["n"] and res["modos"]["REPOSO"]["mA"][0] < 1:
-        a.append("la corriente en reposo es casi 0: ¿el Nano se está alimentando por USB y no a "
+        a.append("la corriente en reposo es casi 0: ¿el Uno se está alimentando por USB y no a "
                  "través del INA219?")
     if res["potencia_neta_mW"] <= 2 * res["potencia_neta_ee_mW"]:
         a.append("la potencia neta no se distingue del ruido (menos de 2 errores estándar)")
@@ -170,7 +170,7 @@ def tabla_md(res, origen):
           f"| Energía neta por inferencia | {f(res['energia_neta_uJ'])} µJ |",
           "", "Valores: media ± desviación estándar (la potencia neta lleva su error estándar). "
           "Energía = potencia × tiempo por inferencia; mW × µs / 1000 = µJ. "
-          "La potencia total incluye el regulador del Nano, el LED de encendido y el propio INA219."]
+          "La potencia total incluye el regulador del Uno, el puente USB (ATmega16U2), el LED de encendido y el propio INA219."]
     return "\n".join(L)
 
 

@@ -14,10 +14,10 @@
  *   potencia  = tensión del bus (lado de la carga) x corriente
  *
  * Conexión de la alimentación (importante): el INA219 solo mide lo que pasa por
- * VIN+ -> VIN-. Alimenten el Nano por el pin VIN con 7-9 V a través del INA219
- * (fuente + -> VIN+, VIN- -> pin VIN del Nano, GND común) y dejen el USB solo para
+ * VIN+ -> VIN-. Alimenten el Uno por el pin VIN con 7-9 V a través del INA219
+ * (fuente + -> VIN+, VIN- -> pin VIN del Uno, GND común) y dejen el USB solo para
  * el serial: con 9 V en VIN el regulador entrega los 5 V y el USB casi no aporta.
- * Si el Nano se alimenta solo por USB, el INA219 no ve su consumo.
+ * Si el Uno se alimenta solo por USB, el INA219 no ve su consumo.
  */
 #include <Wire.h>
 #include <avr/sleep.h>

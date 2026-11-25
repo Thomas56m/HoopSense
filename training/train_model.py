@@ -285,6 +285,10 @@ def main():
         raise SystemExit(f"La cuantización del firmware falló ({e}). Prueba con --l2 más alto.")
 
     ruta_tfl = os.path.join(HERE, "hoopsense_int8.tflite")
+    if a.no_exportar:
+        # con --no-exportar no se toca el .tflite exportado: la conversión se prueba en un temporal
+        import tempfile
+        ruta_tfl = os.path.join(tempfile.gettempdir(), "hoopsense_int8_no_exportar.tflite")
     pred_tfl, bytes_tfl = tflite_int8(W1, b1, W2, b2, Xtr, ruta_tfl)
 
     print()
