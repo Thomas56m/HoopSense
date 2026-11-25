@@ -92,7 +92,7 @@ shot~\cite{noah}. HomeCourt runs computer vision on an iPhone or iPad to track s
 hardware~\cite{homecourt}; its advanced tier costs USD 69.99 per year, or USD 1.50 per player per
 month for teams~\cite{homecourtfaq}, and Noah does not publish its price. Both follow the ball
 rather than the body, and both depend on a dedicated installation or on recent mobile hardware.
-The edge hardware of HoopSense (a hobby microcontroller board, a character LCD and wiring) was
+The edge hardware of HoopSense (board, LCD, current sensor and wiring) was
 budgeted in the project proposal at COP 115{,}000, and all of its software is free.
 
 HoopSense explores a different point in the design space: a phone camera, an ordinary computer
@@ -257,8 +257,8 @@ architecture, 32 general-purpose 8-bit registers, a two-cycle hardware multiplie
 clock on the board~\cite{atmega328p}. It has a single core with no cache, no floating-point unit
 and no neural accelerator. Memory comprises 32~KB of Flash (32{,}256~B available to the sketch on
 the Uno, the rest being reserved for the bootloader), 2~KB of SRAM for data and stack, and 1~KB
-of EEPROM. A second chip on the board, an ATmega16U2, only bridges USB to the UART and runs no
-project code, but it is fed from the same supply (Section~\ref{sec:energy}). The design uses the
+of EEPROM. A second chip on the board bridges USB to the UART; it runs no project code but is fed
+from the same supply (Section~\ref{sec:energy}). The design uses the
 USART for the host link, six digital pins for the LCD in 4-bit mode, and the timers for
 \code{micros()} and, in the measurement sketch, for cycle counting. The energy sketch can also
 read an INA219 current sensor~\cite{ina219} over I$^2$C, but the figures reported here were taken
@@ -412,7 +412,7 @@ training shots, and S03 gives 74 test shots (40 made, 34 missed). Detections wit
 (the 18 false detections) are ignored. With only 65 training shots, a fixed validation block
 would leave too few shots to train, so validation uses stratified five-fold cross-validation
 repeated five times on the training shooters. The configuration was fixed in advance (eight
-hidden units set by the memory budget, 400 epochs, learning rate 0.01, L2 weight $10^{-3}$), and
+hidden units, 400 epochs, learning rate 0.01, L2 weight $10^{-3}$), and
 nothing was tuned on the validation folds; S03 stays untouched as the test set. Class weights
 compensate for the imbalance between made and missed shots, and results are reported with macro
 F1 and AUC in addition to accuracy.
@@ -427,9 +427,9 @@ the integer-only scheme of~\cite{jacob2018}. The same folded model is also conve
 TensorFlow Lite to a full-integer file (int8 input and output, calibrated on the training shots).
 That file uses its own quantization, with per-channel scales and an input zero point, and it is
 evaluated with the TensorFlow Lite interpreter on the PC as an independent int8 version. TensorFlow
-Lite Micro~\cite{david2021}, now LiteRT for Microcontrollers, is not used on the board: it is
-written in C++17, requires a 32-bit platform, and its core runtime takes about 16~KB on an Arm
-Cortex-M3~\cite{litertmcu}, while the ATmega328P is an 8-bit device with 2~KB of SRAM.
+Lite Micro~\cite{david2021}, now LiteRT for Microcontrollers, is not used on the board because it
+is written in C++17, requires a 32-bit platform, and its core runtime takes about 16~KB on an Arm
+Cortex-M3~\cite{litertmcu}; the ATmega328P is an 8-bit device with 2~KB of SRAM.
 
 Verification has three layers. First, the C core compiled for the PC and a Python reference
 (\code{hoopsense\_ref.py}) are fed the same packet streams. Second, the evaluation script computes
@@ -594,7 +594,7 @@ close to the budget. Only the frame that closes a shot runs the features and the
 other frames only parse the packet and update the window.
 
 The latency covers the decision but not the output. To measure the CPU load of the whole
-firmware, \code{carga.ino} runs the deployed code with a cycle counter: Timer1, without prescaler,
+firmware, \code{carga.ino} runs the deployed code with a cycle counter. Timer1, without prescaler,
 counts the clock cycles of \code{hs\_feed\_byte()} over the eight bytes of every frame, including
 the interrupts that fall inside, and \code{micros()} times the serial reply and the LCD update of
 the frame that closes a shot. Twenty S03 packet files were replayed at 30~frames/s
@@ -663,9 +663,8 @@ MLP alone (268~$\mu$s), total / net ($\mu$J) & 102.6 / 10.5 \\
 \footnotesize Board-level values, from \path{dataset/logs/energia_banco.md}.
 \end{table}
 
-On the Uno the same supply also feeds the ATmega16U2 USB bridge, the power LED and the linear
-regulator, so the idle current describes the board rather than the microcontroller. The
-inference adds 4.5~mA, and the net energy of 21.4~$\mu$J per decision is the figure that belongs
+On the Uno the same supply also feeds the USB bridge chip, the power LED and the linear regulator,
+so the idle current is that of the whole board. The inference adds 4.5~mA, and the net energy of 21.4~$\mu$J per decision is the figure that belongs
 to the classifier. Both readings drifted down by a few tenths of a milliampere during the video;
 the ranges in Table~\ref{tab:energy} include that drift.
 
@@ -827,8 +826,8 @@ does not show that a shorter window is better.
 Validation on the training shooters gives the same picture. Over the 25 folds the MLP reached an
 accuracy of $0.396 \pm 0.128$ and an AUC of $0.342 \pm 0.144$, below the majority class of those
 shots (0.600). With shuffled labels, the same folds with logistic regression give a mean AUC of
-0.499 and a 95\% range of 0.31--0.67, so values below 0.5 reflect chance on folds of 13 shots,
-not an inverted rule. The fixed configuration does not learn a rule that holds even between shots
+0.499 and a 95\% range of 0.31--0.67, so values below 0.5 are within chance on folds of 13
+shots. The fixed configuration does not learn a rule that holds even between shots
 of the people it was trained on.
 
 Further analyses that leave the deployed model untouched narrow down the cause
@@ -836,9 +835,9 @@ Further analyses that leave the deployed model untouched narrow down the cause
 an AUC of 0.505 to 0.538 on S03 ($n=71$), so the label changes do not explain the result. A
 logistic regression trained on two shooters ranks the third slightly above chance whichever
 shooter is held out (AUC 0.597 for S03, 0.607 for S02), but its threshold does not transfer. The
-ball-flight features carry the clearest signal: the vertical displacement after release alone
+ball-flight features carry the clearest signal. The vertical displacement after release alone
 reaches an AUC of 0.661 within S02 and 0.699 within S03, but 0.586 when the shooters are pooled,
-which points to a shift between people and cameras rather than to features without information.
+which points to a shift between people and cameras.
 
 Several factors limit generalization. The model saw 65 training shots from two people, and one of
 them contributed only five. The test shooter was also recorded with a different phone, resolution
@@ -851,7 +850,7 @@ the ball detector loses the ball under motion blur and partial occlusion by the 
 The model and the metrics of Tables~\ref{tab:eval} and~\ref{tab:window} use the labels the first
 annotator assigned before the consensus step. The consensus changed 15 of those labels
 (12 made/missed swaps and 3 shots reclassified as false detections). On the validation folds the
-labels matter: within S02, a logistic regression reaches an AUC of 0.597 with the consensus
+labels matter. Within S02, a logistic regression reaches an AUC of 0.597 with the consensus
 labels and 0.448 with the first annotator's. Retraining with the consensus labels would
 invalidate the board measurements, all taken with the deployed weights, and deciding it after
 seeing the test shooter would bias the evaluation, so it is left for the next iteration.

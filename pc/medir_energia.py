@@ -170,7 +170,7 @@ def tabla_md(res, origen):
           f"| Energía neta por inferencia | {f(res['energia_neta_uJ'])} µJ |",
           "", "Valores: media ± desviación estándar (la potencia neta lleva su error estándar). "
           "Energía = potencia × tiempo por inferencia; mW × µs / 1000 = µJ. "
-          "La potencia total incluye el regulador del Uno, el puente USB (ATmega16U2), el LED de encendido y el propio INA219."]
+          "La potencia total incluye el regulador del Uno, el chip del puente USB, el LED de encendido y el propio INA219."]
     return "\n".join(L)
 
 

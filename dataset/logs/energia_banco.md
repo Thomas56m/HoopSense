@@ -18,6 +18,8 @@
 | Potencia neta de la inferencia | 39,2 mW |
 | Energía por decisión de tiro, total | 209,2 µJ (198,3 a 221,6 con el rango de corriente) |
 | Energía por decisión de tiro, neta | 21,4 µJ |
+| Tiempo del MLP solo (`hs_infer()`, líneas `P,INFER`) | 268 µs (268–269) |
+| Energía del MLP solo, total / neta | 102,6 / 10,5 µJ |
 
 **Cuentas:**
 - La potencia es P = V · I.
@@ -26,6 +28,16 @@
 - Se supone que la corriente es constante durante la decisión, y que la del bucle de `hs_infer()` representa la de cerrar un tiro.
 
 **Notas:**
-- **Qué incluye la corriente.** Es la de toda la placa. En el Uno incluye el ATmega16U2 del puente USB, el LED de encendido y el regulador, por eso se reporta también la energía neta, que aísla lo que agrega la inferencia.
+- **Qué incluye la corriente.** Es la de toda la placa. En el Uno incluye el chip del puente USB, el LED de encendido y el regulador, por eso se reporta también la energía neta, que aísla lo que agrega la inferencia.
 - **Deriva.** A lo largo del video, las dos lecturas bajan algunas décimas de mA de un ciclo al siguiente.
-- **Pendiente.** Faltan las líneas `P,INFER` del Monitor Serie, que dan el tiempo del MLP solo y su throughput.
+- **Líneas `P,INFER`** del Monitor Serie (las columnas mV y mA no valen sin INA219; la última es µs por inferencia):
+
+```
+P,INFER,32764,-0.10,-3.27,269
+P,INFER,32764,-0.10,-3.27,268
+P,INFER,32764,-0.10,-3.27,268
+P,INFER,32764,-0.10,-3.27,268
+P,INFER,32764,-0.10,-3.27,268
+```
+
+  Media 268,2 µs, unas 3.730 inferencias por segundo. La energía del MLP solo usa ese tiempo en vez de los 546,6 µs.
