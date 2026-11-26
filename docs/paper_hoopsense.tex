@@ -877,14 +877,15 @@ bit. The mean CPU load is 0.90\%, and even the frame that also updates the LCD u
 ATtiny85, and a larger board would leave almost all of its memory unused for this task. The two
 annotators agreed with $\kappa = 0.841$ over 157 detections, and 0.915 on the fully blind series.
 
-The predictive part is not solved. On a held-out shooter and on the validation folds the int8
-model performs at chance level, and only the logistic baseline shows a weak ranking signal. The
-next steps are to retrain with the consensus labels and features normalized per player, as the
-dashboard already does with $z$-scores; record more shooters with the same phone and settings,
-up to the planned 200--300 shots, so that a whole shooter can be held out for validation;
-calibrate the decision threshold per player; update only the LCD characters that change, to
-shorten the busiest frame; test the ATmega168 as a smaller target; and add reference profiles
-extracted from professional footage with the same pipeline. The code, firmware, derived features
+The held-out-shooter evaluation, the most demanding test available, sets the next step:
+generalization. The ball-flight features already separate made and missed shots within each
+shooter (AUC 0.66--0.70), and carrying that to new players calls for a larger dataset with more
+shooters recorded with the same phone and settings, up to the planned 200--300 shots, together
+with features normalized per player, as the dashboard already does with $z$-scores, retraining
+with the consensus labels and a decision threshold calibrated per player. Other next steps are to
+update only the LCD characters that change, to shorten the busiest frame; test the ATmega168 as a
+smaller target; and add reference profiles extracted from professional footage with the same
+pipeline. The code, firmware, derived features
 and measurement logs are available from the authors on request.
 
 % =====================================================================

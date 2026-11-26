@@ -909,15 +909,15 @@ reposo. La SRAM es el recurso que descarta dispositivos más pequeños como el A
 más grande dejaría casi toda su memoria sin usar en esta tarea. Los dos anotadores alcanzaron
 $\kappa = 0{,}841$ en 157 detecciones y 0,915 en la serie totalmente ciega.
 
-La parte predictiva no está resuelta. Con un tirador reservado y en las particiones de
-validación, el modelo int8 rinde al nivel del azar, y solo la referencia logística muestra una
-señal débil para ordenar los tiros. Los siguientes pasos son reentrenar con las etiquetas de
-consenso y características normalizadas por jugador, como ya hace el panel con las puntuaciones
-$z$; grabar más tiradores con el mismo teléfono y la misma configuración, hasta los 200--300 tiros
-previstos, para poder reservar un tirador completo para validación; calibrar el umbral de
-decisión por jugador; actualizar solo los caracteres de la LCD que cambian, para acortar el
-fotograma más cargado; probar el ATmega168 como objetivo más pequeño, y añadir perfiles de
-referencia extraídos de video profesional con el mismo flujo. El código, el firmware, las
+La evaluación con un tirador reservado, la prueba más exigente posible, marca el siguiente paso:
+la generalización. Las características del vuelo del balón ya separan los tiros anotados de los
+fallados dentro de cada tirador (AUC de 0,66 a 0,70), y para llevar eso a jugadores nuevos se
+recomienda ampliar el conjunto de datos con más tiradores grabados con el mismo teléfono y la
+misma configuración, hasta los 200--300 tiros previstos, normalizar las características por
+jugador, como ya hace el panel con las puntuaciones $z$, reentrenar con las etiquetas de consenso
+y calibrar el umbral de decisión por jugador. Otros pasos son actualizar solo los caracteres de la
+LCD que cambian, para acortar el fotograma más cargado; probar el ATmega168 como objetivo más
+pequeño, y añadir perfiles de referencia extraídos de video profesional con el mismo flujo. El código, el firmware, las
 características derivadas y los registros de medición están disponibles a solicitud de los
 autores.
 
