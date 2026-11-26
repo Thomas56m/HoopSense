@@ -2,7 +2,7 @@
 % Figures go in figuras/ next to this file (docs/figuras/ in the repository).
 % Sources of the numbers in this paper:
 %   memory ............ firmware/memoria_hito5.md (avr-size, arduino-cli, fqbn arduino:avr:uno)
-%   latency ........... dataset/logs/latencia_inferencia.md and .png (commit 30757cb, n = 152)
+%   latency ........... dataset/logs/latencia_inferencia.md and .png (commit a4259b3, n = 152)
 %   CPU load .......... dataset/logs/carga_cpu.md, .json, _crudo.txt (firmware/carga, pc/medir_carga.py)
 %   energy ............ dataset/logs/energia_banco.md (bench of Nov. 25, 2026)
 %   board fidelity .... pc/compare_run.py on dataset/packets/S02_*, S03_* vs dataset/logs/resp_*.csv
@@ -546,7 +546,7 @@ TFLite int8 file (PC check, not on board) & 1{,}952 & -- \\
 
 \subsection{Latency, CPU cycles and CPU load}
 
-Latency was measured on the board with the final weights (repository commit \code{30757cb}) by
+Latency was measured on the board with the final weights (repository commit \code{a4259b3}) by
 replaying the packet files of S02 and S03, which produced 152 shot replies. The firmware reads
 \code{micros()} (4~$\mu$s resolution) before and after \code{hs\_feed\_byte()} on the frame that
 closes each shot, so the figure covers the state machine, the eight features and the int8

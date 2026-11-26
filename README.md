@@ -15,7 +15,7 @@ Todo lo de esta tabla está medido y versionado. Las cifras son las mismas del p
 | Flash del firmware de inferencia | 6.884 / 32.256 B (21,3 %) | `arduino-cli compile --fqbn arduino:avr:uno` + `avr-size` |
 | SRAM estática | 699 / 2.048 B (34,1 %), quedan 1.349 B para la pila | igual |
 | Modelo | MLP 8-8-1, 81 parámetros, int8 en PROGMEM (368 B con la tabla sigmoide); `.tflite` int8 de 1.952 B como control | `training/train_model.py` |
-| Latencia en la placa | n = 152 (S02 y S03, pesos finales, commit `30757cb`) | `dataset/logs/latencia_inferencia.md` |
+| Latencia en la placa | n = 152 (S02 y S03, pesos finales, commit `a4259b3`) | `dataset/logs/latencia_inferencia.md` |
 | | media 546,6 µs, DE 27,5 µs, mediana 548,0 µs | |
 | | p95 592,0 µs, p99 607,9 µs, mín 472 µs, máx 628 µs | |
 | | 0 de 152 tiros sobre el presupuesto; el peor caso es el 1,88 % de un cuadro a 30 fps (33.333 µs) | |
