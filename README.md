@@ -46,7 +46,7 @@ Las métricas del modelo usan las etiquetas del primer anotador. El consenso (`d
 
 ## Lo que falta
 
-1. **Video de respaldo** de 5 minutos como máximo, en MP4: videos de S03 pasando por la visión, la placa y el tablero (`vision_stream.py --port COMx --video dataset\raw\S03_tiro01.mp4 --tirador DEMO --yolo-modelo pc\models\yolov8s.pt` y `app.py`). La ventana de `vision_stream.py` difumina la cara (`--ver-cara` lo desactiva); los CSV, el `.bin` y el log de la demo no se versionan.
+1. **Video de respaldo** de 5 minutos como máximo, en MP4: videos de S03 pasando por la visión, la placa y el tablero (`vision_stream.py --port COMx --video dataset\raw\S03_tiro01.mp4 --tirador S03 --yolo-modelo pc\models\yolov8s.pt` y `app.py`). La ventana de `vision_stream.py` difumina la cara (`--ver-cara` lo desactiva); los CSV, el `.bin` y el log de la demo no se versionan.
 2. El repositorio queda privado; el paper dice que el código y los datos están disponibles a solicitud.
 
 ## Carpetas
