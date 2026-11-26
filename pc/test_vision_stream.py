@@ -332,3 +332,21 @@ class PruebaDeHumoBuclePrincipal(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestCara(unittest.TestCase):
+    def test_difumina_solo_la_cara(self):
+        import numpy as np
+        rng = np.random.default_rng(0)
+        img = rng.integers(0, 255, (1080, 1920, 3), dtype=np.uint8)
+        pts = pose()
+        caja = VS.caja_cara(pts, 1080, 1920)
+        x0, y0, x1, y1 = caja
+        self.assertTrue(x0 <= pts[0][0] <= x1 and y0 <= pts[0][1] <= y1)
+        self.assertLess(y1, pts[11][1])                 # no baja hasta los hombros
+        antes = img.copy()
+        VS.difuminar(img, caja)
+        self.assertFalse((img[y0:y1, x0:x1] == antes[y0:y1, x0:x1]).all())
+        fuera = np.ones(img.shape[:2], bool)
+        fuera[y0:y1, x0:x1] = False
+        self.assertTrue((img[fuera] == antes[fuera]).all())

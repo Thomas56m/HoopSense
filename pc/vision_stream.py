@@ -79,6 +79,28 @@ class Calibrador:
         return statistics.pstdev(self.alturas) / statistics.median(self.alturas) * 100
 
 
+def caja_cara(pts, alto, ancho):
+    """Recuadro de la cara (puntos 0 a 10 de MediaPipe: nariz, ojos, orejas y boca), con margen."""
+    xs = [pts[k][0] for k in range(11)]
+    ys = [pts[k][1] for k in range(11)]
+    lado = max(max(xs) - min(xs), max(ys) - min(ys), 20.0)
+    cx, cy = (max(xs) + min(xs)) / 2, (max(ys) + min(ys)) / 2
+    m = 0.9 * lado + 10
+    x0, x1 = max(0, int(cx - m)), min(ancho, int(cx + m))
+    y0, y1 = max(0, int(cy - 1.2 * m)), min(alto, int(cy + m))
+    return (x0, y0, x1, y1) if x1 - x0 > 2 and y1 - y0 > 2 else None
+
+
+def difuminar(img, caja):
+    """Difumina la caja en la imagen que se muestra; los paquetes ya salieron sin tocar."""
+    import cv2
+    if caja is None:
+        return
+    x0, y0, x1, y1 = caja
+    k = max(15, ((x1 - x0) // 3) | 1)
+    img[y0:y1, x0:x1] = cv2.GaussianBlur(img[y0:y1, x0:x1], (k, k), 0)
+
+
 def cal_a_dict(cal, espejo, tam=None):
     """Mismo formato que vision_extract --calibrar-solo (con tam=(ancho, alto) se puede reutilizar
     con el aro al otro lado y se comprueba que el video tenga la misma resolución)."""
@@ -299,6 +321,8 @@ def main(argv=None):
     ap.add_argument("--log", default=None, help="por defecto <datos>/logs/live_resp.csv")
     ap.add_argument("--sin-tablero", action="store_true", help="no escribir dataset/features/*_live*_tiros.csv")
     ap.add_argument("--sin-ventana", action="store_true")
+    ap.add_argument("--ver-cara", action="store_true",
+                    help="no difuminar la cara en la ventana (por defecto se difumina)")
     a = ap.parse_args(argv)
 
     import cv2
@@ -342,6 +366,7 @@ def main(argv=None):
     cap, cuadros, es_video = abrir_fuente(a)
 
     enviados, t0, aviso, aviso_hasta, mensaje_hasta = 0, time.monotonic(), None, -1, 10 ** 9
+    cara = None                          # último recuadro de la cara, por si se pierde la pose
     mensaje = "Calibrando con el inicio del video..." if calibrador else (
         "" if cal else "Quieto de cuerpo entero y pulsa c para calibrar")
     try:
@@ -405,6 +430,10 @@ def main(argv=None):
 
             # ---- ventana
             if not a.sin_ventana:
+                if not a.ver_cara:
+                    if pts is not None:
+                        cara = caja_cara(pts, fr.shape[0], fr.shape[1])
+                    difuminar(fr, cara)
                 fps = (n + 1) / max(1e-6, time.monotonic() - t0)
                 if cal is not None and vals is not None:
                     VE.dibujar(fr, pts, medidor.L, medidor.balon, cal, vals, n,

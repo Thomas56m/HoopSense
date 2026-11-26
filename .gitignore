@@ -23,3 +23,8 @@ dataset/excluidos/raw/*
 !dataset/excluidos/raw/*_consenso.csv
 dataset/excluidos/control/
 docs/paper_hoopsense_overleaf.zip
+
+# Salidas de la demo en vivo (vision_stream.py): no se versionan
+dataset/features/*_live*_tiros.csv
+dataset/logs/live_resp.csv
+dataset/packets/live_*.bin

@@ -34,7 +34,7 @@ Todo lo de esta tabla está medido y versionado. Las cifras son las mismas del p
 | | TFLite int8: exactitud 0,514 (0,40–0,62), F1 macro 0,510, AUC 0,520; acuerdo con el firmware 90,5 % | `training/evaluacion_tflite.md` |
 | | Regresión logística: AUC 0,668. Ventana de salida: el int8 llega a 0,581 con 2 cuadros (67 ms) | `training/evaluacion.md` |
 | Análisis sin reentrenar | con etiquetas de consenso el int8 da AUC 0,538 (n = 71); `vel_y` sola da AUC 0,66–0,70 dentro de cada tirador y 0,59 juntándolos | `training/analisis_generalizacion.md` |
-| Pruebas | 206 pasan; `selftest.py` OK en sus 4 escenarios de 300 tiros | `python -m pytest -q` |
+| Pruebas | 207 pasan; `selftest.py` OK en sus 4 escenarios de 300 tiros | `python -m pytest -q` |
 
 El dataset v1 era `S01_serie01` en escala 1/128; quedó en `dataset/excluidos/` junto con cuatro clips de S01 que eran copias de otro. La v2 usa 1/64 de la estatura en todos los clips.
 
@@ -46,7 +46,7 @@ Las métricas del modelo usan las etiquetas del primer anotador. El consenso (`d
 
 ## Lo que falta
 
-1. **Video de respaldo** de 5 minutos como máximo, en MP4: un video de S03 pasando por la visión, la placa y el tablero (`vision_stream.py --video ... --port COMx --sin-ventana` y `app.py --sin-red`). Sin caras reconocibles.
+1. **Video de respaldo** de 5 minutos como máximo, en MP4: videos de S03 pasando por la visión, la placa y el tablero (`vision_stream.py --port COMx --video dataset\raw\S03_tiro01.mp4 --tirador DEMO --yolo-modelo pc\models\yolov8s.pt` y `app.py`). La ventana de `vision_stream.py` difumina la cara (`--ver-cara` lo desactiva); los CSV, el `.bin` y el log de la demo no se versionan.
 2. El repositorio queda privado; el paper dice que el código y los datos están disponibles a solicitud.
 
 ## Carpetas
@@ -163,7 +163,7 @@ pip install tensorflow numpy
 
 Todo se corre desde la raíz del repositorio.
 
-**Pruebas (206) y núcleo C contra Python:**
+**Pruebas (207) y núcleo C contra Python:**
 
 ```bash
 python -m pytest -q
