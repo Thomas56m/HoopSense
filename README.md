@@ -4,7 +4,7 @@ HoopSense estima si un tiro de baloncesto va a entrar poco después de que el ba
 
 El computador hace la percepción: MediaPipe para el esqueleto y YOLOv8 para el balón. Un Arduino Uno (ATmega328P, 16 MHz, 2 KB de SRAM) recibe 8 bytes por cuadro, detecta la salida del balón, calcula 8 características con aritmética entera y corre una red MLP 8-8-1 en int8 guardada en la Flash. La respuesta sale por serial y la recoge un tablero web que compara cada tiro con la referencia del jugador (puntajes z, top 3 de desviaciones, top 5 de tiros) y con los promedios de la NBA.
 
-Proyecto integrador, Universidad Santo Tomás, Tunja. Mac: Thomas (visión, dataset, entrenamiento). Windows: Ángel (placa, firmware, demo en vivo). El Arduino nunca se conecta al Mac.
+Proyecto integrador, Universidad Santo Tomás, Tunja. Mac: Thomas (visión, dataset, entrenamiento). Windows: Angel (placa, firmware, demo en vivo). El Arduino nunca se conecta al Mac.
 
 ## Estado al 25 de noviembre de 2026
 
@@ -40,12 +40,14 @@ El dataset v1 era `S01_serie01` en escala 1/128; quedó en `dataset/excluidos/` 
 
 La placa es un **Arduino Uno**. Todas las mediciones (memoria, latencia, carga, energía y las 152 respuestas idénticas) se hicieron en ella.
 
+La columna `prob` de los `*_tiros.csv`, que es la que muestra el tablero, se recalculó con el modelo desplegado (`python pc/actualizar_prob.py --comprobar`): coincide con la placa en los 152 tiros de S02 y S03.
+
 Las métricas del modelo usan las etiquetas del primer anotador. El consenso (`dataset/raw/<serie>.csv`) cambió 15 etiquetas y todavía no se pasó a los `_tiros.csv`. No se reentrena para no invalidar lo que ya se midió en la placa; el paper lo dice en la sección de limitaciones.
 
 ## Lo que falta
 
 1. **Video de respaldo** de 5 minutos como máximo, en MP4: un video de S03 pasando por la visión, la placa y el tablero (`vision_stream.py --video ... --port COMx --sin-ventana` y `app.py --sin-red`). Sin caras reconocibles.
-2. Commit, push y etiqueta `dataset-v2`. El repositorio queda privado; el paper dice que el código y los datos están disponibles a solicitud.
+2. El repositorio queda privado; el paper dice que el código y los datos están disponibles a solicitud.
 
 ## Carpetas
 
@@ -63,9 +65,10 @@ pc/                 visión, serial y mediciones
   arduino_virtual.py  Arduino de mentira sobre un puerto serial virtual (macOS/Linux)
   etiquetar.py        etiquetado a ciegas sobre el video de control
   kappa.py            kappa de Cohen entre dos anotadores y CSV de etiquetas consensuado
-  kappa_resumen.py    kappa por serie y global (Tabla VIII)
+  kappa_resumen.py    kappa por serie y global (Tabla X)
   send_file.py        reproduce un .bin en la placa y guarda las respuestas
   compare_run.py      compara las respuestas de la placa con hoopsense_ref.py
+  actualizar_prob.py  rehace la columna prob de los *_tiros.csv con el modelo desplegado (la usa el tablero)
   analizar_latencia.py, medir_energia.py   latencia y energía
   medir_carga.py      reproduce .bin a 30 cuadros/s con firmware/carga y calcula la carga de CPU
   hoopsense_ref.py    el núcleo reescrito en Python, la referencia de todo
@@ -88,6 +91,7 @@ dataset/
   logs/       respuestas de la placa, latencia, carga de CPU y energía
 docs/
   paper_hoopsense.tex / .pdf, figuras/ (generar_figuras.py hace fig1 a fig4)
+  es/         la misma versión en español: paper_hoopsense_es.tex / .pdf y figuras/ (generar_figuras_es.py)
 ```
 
 ## Protocolo serial (115200 baudios)

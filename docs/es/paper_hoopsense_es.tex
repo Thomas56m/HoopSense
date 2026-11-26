@@ -1,0 +1,1066 @@
+% HoopSense: artículo IEEE Conference (IEEEtran), versión en español. Compilar con pdflatex.
+% Las figuras van en figuras/ junto a este archivo (docs/es/figuras/ en el repositorio).
+% Cuerpo del texto: traducción de los autores, corregida contra paper_hoopsense.tex.
+% Títulos, tablas, pies de figura, resumen y referencias: traducidos desde paper_hoopsense.tex.
+\documentclass[conference]{IEEEtran}
+\IEEEoverridecommandlockouts
+
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[spanish,es-noshorthands,es-nodecimaldot,es-tabla]{babel}
+\usepackage{cite}
+\usepackage{amsmath,amssymb}
+\usepackage{graphicx}
+\usepackage{textcomp}
+\usepackage{xcolor}
+\usepackage{booktabs}
+\usepackage{array}
+\usepackage{url}
+\usepackage{microtype}
+
+\newcommand{\code}[1]{\texttt{#1}}
+\makeatletter\g@addto@macro{\UrlBreaks}{\do\_}\makeatother
+\Urlmuskip=0mu plus 1mu
+\addto\captionsspanish{\renewcommand{\figurename}{Fig.}\renewcommand{\tablename}{Tabla}}
+\renewcommand{\IEEEkeywordsname}{Palabras clave}
+
+\begin{document}
+
+\title{HoopSense: predicción temprana del resultado del tiro y retroalimentación de la forma en un
+microcontrolador de 8 bits para el entrenamiento de baloncesto aficionado%
+\thanks{Proyecto integrador de segundo semestre (Arquitectura del Computador; Sistemas de
+Adquisición y Procesamiento de Datos; Estructura de Datos), Universidad Santo Tomás, Tunja, 2026.}}
+
+\author{
+\IEEEauthorblockN{Thomas Santiago Malaver Hernández}
+\IEEEauthorblockA{\textit{Ingeniería de Datos e Inteligencia Artificial}\\
+\textit{Universidad Santo Tomás}\\
+Tunja, Colombia\\
+thomas.malaver@usantoto.edu.co}
+\and
+\IEEEauthorblockN{Angel Gabriel Roa Rache}
+\IEEEauthorblockA{\textit{Ingeniería de Datos e Inteligencia Artificial}\\
+\textit{Universidad Santo Tomás}\\
+Tunja, Colombia\\
+angel.roa@usantoto.edu.co}
+}
+
+\maketitle
+
+\begin{abstract}
+Los programas de baloncesto aficionado rara vez tienen personal para revisar cada tiro. En
+HoopSense, un PC anfitrión ejecuta MediaPipe Pose y YOLOv8 sobre video lateral a 30 fotogramas
+por segundo y envía un paquete de 8 bytes por fotograma por UART. Un Arduino Uno (ATmega328P,
+16~MHz, 2~KB de SRAM) detecta la salida del balón en un búfer circular de 40 fotogramas, calcula
+ocho características con aritmética entera y ejecuta un perceptrón multicapa 8-8-1 int8 guardado
+en la memoria Flash. Un panel de control para el entrenador ordena las desviaciones de la forma
+con una tabla hash y un montículo de mínimos escritos a mano, y muestra los promedios de la NBA
+que obtiene un scraper con caché. El firmware usa 6884~B de Flash (21~\%) y 699~B de SRAM
+(34~\%). En 152 tiros reproducidos en la placa, cerrar un tiro tomó 546,6~±~27,5~µs, cada
+respuesta coincidió bit a bit con la referencia en Python y la carga media de la CPU fue de
+0,90~\%. Con una batería de 9~V, cada decisión cuesta 209~µJ, de los cuales 21,4~µJ están por
+encima del reposo. Dos anotadores etiquetaron 157 detecciones con un kappa de Cohen de 0,841. Con
+un tirador reservado (74 tiros), el modelo int8 alcanzó una exactitud de 0,473 y un AUC de 0,505,
+frente a 0,668 de la regresión logística. El paso de decisión cabe con amplio margen en el nodo
+de 8 bits, pero el modelo todavía no generaliza a un tirador nuevo.
+\end{abstract}
+
+\begin{IEEEkeywords}
+Computación en el borde, TinyML, cuantización, estimación de pose, analítica deportiva,
+estructuras de datos
+\end{IEEEkeywords}
+
+% =====================================================================
+% =====================================================================
+\section{Introducción}
+
+Un tiro de baloncesto dura aproximadamente un segundo desde que se lanza el balón hasta que toca
+el aro, y el movimiento decisivo es aún más breve. En una academia juvenil, un entrenador
+supervisa a varios jugadores a la vez y no puede analizar cada intento fotograma a fotograma. Las
+pequeñas diferencias técnicas importan: los tiros en suspensión anotados y fallados difieren en
+detalles cinemáticos medibles [1], la distancia de tiro cambia el ángulo de lanzamiento y la
+posición del codo y la rodilla [2], y pequeños cambios en la técnica alteran la trayectoria del
+balón [3]. Detectar estos cambios a simple vista, para cada jugador y cada intento, no es
+factible. Las herramientas de medición tampoco cubren esta necesidad: en una encuesta en línea a
+44 profesionales del baloncesto, solo el 30~\% usaba microsensores, el 74~\% coincidió en que
+son caros e, incluso entre quienes monitorizaban a sus jugadores, más del 85~\% ajustaba el
+entrenamiento según su propia observación [7].
+
+Las herramientas comerciales resuelven parte del problema. Noah Basketball instala un sensor a
+unos 4~m por encima de la canasta, captura el balón 30 veces por segundo y da retroalimentación
+sonora sobre el arco después de cada tiro [4]. HomeCourt usa visión artificial en un iPhone o
+iPad para seguir los tiros sin hardware adicional [5]; su nivel avanzado cuesta USD 69,99 al año,
+o USD 1,50 por jugador al mes para equipos [6], y Noah no publica su precio. Ambos siguen el
+balón y no el cuerpo, y ambos dependen de una instalación dedicada o de hardware móvil reciente.
+El hardware de borde de HoopSense (placa, LCD, sensor de corriente y cableado) se presupuestó en
+la propuesta del proyecto en COP 115\,000, y todo su software es gratuito.
+
+HoopSense explora un enfoque de diseño diferente: la cámara de un teléfono, un ordenador
+convencional y un microcontrolador de 8 bits. El ordenador se limita a la percepción y la
+decisión de clasificación la toma el microcontrolador, que actúa como acelerador de la tarea de
+predecir el resultado del tiro. El artículo presenta cuatro contribuciones:
+\begin{itemize}
+  \item Un flujo de procesamiento en el borde en dos etapas, en el que un ATmega328P detecta el
+  lanzamiento, extrae ocho características y ejecuta un perceptrón multicapa int8 solo con
+  aritmética entera (Sección IV).
+  \item Una medición de los recursos (Flash, SRAM, latencia en 152 tiros, ciclos y carga de CPU,
+  y energía) y un análisis de no sobredimensionamiento frente a dispositivos más pequeños y más
+  grandes (Secciones V y VIII).
+  \item Un conjunto de datos propio de 157 tiros detectados de tres tiradores, etiquetados por dos
+  anotadores, con evaluación en un tirador reservado y una comparación bit a bit de la placa
+  frente a una referencia en Python (Secciones VI y VIII).
+  \item Un panel de control para el entrenador construido sobre estructuras de datos escritas a
+  mano con complejidad definida, alimentado por un \emph{scraper} web con caché de tiempo de vida
+  y exportación versionada (Sección VII).
+\end{itemize}
+La Sección IX expone lo que los resultados aún no muestran.
+
+% =====================================================================
+\section{Planteamiento del problema}
+
+La literatura de biomecánica muestra que la técnica de tiro se puede medir y que se relaciona con
+el resultado. Cabarkapa et~al. hallaron diferencias entre tiros en suspensión anotados y fallados
+en jugadores masculinos, incluida la altura del codo respecto a la estatura [1], y el mismo grupo
+mostró que la distancia y el nivel de habilidad modifican la cinemática del lanzamiento y de las
+extremidades inferiores [2]. Una revisión sobre el tiro en suspensión llega a una conclusión
+similar [3]. Lo que falta en un entorno aficionado es una forma de dar esa información en cada
+intento, mientras el jugador sigue en la línea de tiro.
+
+Por eso planteamos la siguiente pregunta: \emph{¿cómo puede un jugador recibir, una fracción de
+segundo después del lanzamiento, una estimación individual de si el tiro entrará, junto con las
+partes del movimiento que se apartan de sus propios tiros anotados, con hardware asequible para
+una academia y sin subir video a la nube?} Las restricciones son una única cámara lateral a
+30 fotogramas/s, un microcontrolador con 2~KB de SRAM y sin unidad de coma flotante, y un enlace
+serie con un ordenador portátil convencional.
+
+% =====================================================================
+\section{Trabajos relacionados}
+
+Shah y Romijnders entrenaron redes recurrentes con más de 20.000 triples de la NBA registrados con
+SportVU y predijeron el resultado solo a partir de la posición del balón [8]. Li y Hua combinaron
+un detector YOLOv5 mejorado con un estimador de pose basado en OpenPose para predecir tiros desde
+un punto fijo [9]. Gowda et~al. usaron YOLOv5, puntos corporales y regresión polinómica para
+estimar el ángulo de lanzamiento y predecir tiros libres en tiempo real [10]. Luo et~al.
+construyeron un sistema de análisis de la postura en el tiro libre con YOLOv5, CBAM y OpenPose y
+reportaron una exactitud del 71~\% con los ángulos de las extremidades en fotogramas clave [11].
+
+Estos trabajos se centran en la exactitud de la predicción en hardware de escritorio o
+servidores. Ninguno reporta la memoria, la latencia o la energía de ejecutar el clasificador en
+un dispositivo embebido, ni ofrece correcciones de la forma frente a la referencia del propio
+jugador. En el lado embebido, el trabajo en TinyML ha mostrado que las redes neuronales pueden
+ejecutarse en microcontroladores [12], [13], y la cuantización con aritmética solo entera hace
+práctica la inferencia sin unidad de coma flotante [15]. HoopSense se sitúa entre ambos: un
+módulo de visión en el anfitrión y un clasificador completamente entero en un dispositivo de
+8 bits con 2~KB de SRAM, evaluado con las métricas de recursos que pide la literatura de sistemas
+embebidos.
+
+% =====================================================================
+\section{Sistema propuesto}
+\label{sec:system}
+
+La Fig.~1 muestra el flujo completo, que sigue un esquema de extracción, transformación y carga
+(ETL) dividido en dos etapas.
+
+\begin{figure*}[t]
+  \centering
+  \includegraphics[width=\textwidth]{figuras/fig1_arquitectura_sistema.pdf}
+  \caption{Flujo de IA en el borde de HoopSense, de extremo a extremo. La etapa~1 (PC anfitrión)
+  remuestrea el video de la cámara lateral a 30 fotogramas/s, extrae los ángulos del codo, la
+  rodilla y el tronco y la altura de la muñeca con MediaPipe Pose, sigue el balón con YOLOv8,
+  escala las posiciones a 1/64 de la estatura del jugador y envía un paquete de 8 bytes por
+  fotograma por UART a 115\,200 baudios. La etapa~2 (ATmega328P a 16~MHz) valida cada paquete,
+  mantiene un búfer circular de 40 fotogramas con una deque monótona de mínimos, detecta el
+  lanzamiento (separación balón--muñeca mayor que 10 unidades), calcula ocho características cinco
+  fotogramas (167~ms) después con aritmética entera y una tabla de arcotangente, y ejecuta un MLP
+  8-8-1 int8 guardado en la memoria de programa. La respuesta de cada tiro alimenta el panel del
+  entrenador, que ordena las tres mayores desviaciones $|z|$ con una tabla hash y un montículo de
+  mínimos de tamaño 3 escritos a mano.}
+  \label{fig:architecture}
+\end{figure*}
+
+\subsection{Etapa 1: PC anfitrión (extracción y transformación)}
+
+Un teléfono en un trípode graba al tirador de lado; el anfitrión remuestrea cada clip a
+30 fotogramas/s (33,3~ms por fotograma). MediaPipe Pose [16], [17] entrega 33 puntos corporales
+por fotograma, con los que el anfitrión calcula el ángulo del codo del brazo de tiro, el ángulo
+de la rodilla y la inclinación del tronco. Un detector YOLOv8 [18], [19] limitado a la clase
+\emph{sports ball} de COCO [20] encuentra candidatos a balón, y un seguidor de velocidad constante
+con filtrado (\emph{gating}) conserva el candidato que sigue la trayectoria esperada y predice
+hasta cuatro fotogramas ausentes. La extracción fuera de línea usa YOLOv8s con un umbral de
+confianza de 0,10; el puente en vivo usa la variante más ligera, YOLOv8n.
+
+Las posiciones se expresan en unidades relativas al cuerpo. Durante los dos primeros segundos de
+un clip el tirador permanece quieto, y el anfitrión toma la mediana de la distancia nariz--tobillo
+como 64 unidades y la mediana de la altura del tobillo como el suelo; si un clip empieza con el
+tirador ya en movimiento, el script de extracción puede reutilizar una calibración guardada de
+otro clip de la misma sesión. Las alturas de la muñeca y del balón se miden desde ese suelo fijo,
+así que el salto no contamina la velocidad medida del balón. Con 64 unidades por estatura, un byte
+abarca hasta 3,97 estaturas sobre el suelo y ±1,97 estaturas en horizontal, de modo que el balón
+se mantiene en el rango 0--254 durante los cinco fotogramas posteriores al lanzamiento. Una escala
+anterior de 128 unidades truncaba el desplazamiento vertical en 38 de 60 tiros de una sesión y el
+horizontal en 14, y todo el conjunto de datos se volvió a extraer tras el cambio. Cada fotograma
+se convierte en un paquete de 8 bytes (Tabla I): una cabecera \code{0xFF}, seis valores limitados
+a 0--254 para que la cabecera nunca aparezca en los datos, y una suma de comprobación XOR. A
+30 fotogramas/s el flujo es de 240~B/s, cerca del 2~\% de la capacidad del enlace.
+
+\begin{table}[t]
+\caption{Paquete por fotograma enviado del anfitrión al nodo de borde}
+\label{tab:packet}
+\centering
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{@{}cll@{}}
+\toprule
+Byte & Contenido & Unidad \\
+\midrule
+0 & Cabecera \code{0xFF} & -- \\
+1 & Ángulo del codo (brazo de tiro) & grados \\
+2 & Ángulo de la rodilla & grados \\
+3 & Inclinación del tronco & $128+$grados \\
+4 & Altura de la muñeca sobre el suelo & 1/64 de la estatura \\
+5 & Posición horizontal del balón & $128+$1/64 de la estatura \\
+6 & Altura del balón sobre el suelo & 1/64 de la estatura \\
+7 & XOR de los bytes 1--6 & -- \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Etapa 2: nodo de borde (transformación y decisión)}
+
+El ATmega328P analiza el flujo de bytes, se resincroniza con la cabecera y descarta los paquetes
+cuya suma de comprobación falla. Los fotogramas válidos entran en un búfer circular de
+40 fotogramas (1,33~s). El lanzamiento se declara cuando la separación balón--muñeca cruza de
+abajo arriba el umbral \code{HS\_SEP\_THR = 10} unidades, es decir, 0,156 de la estatura del
+jugador (la misma distancia física que 20 unidades en la escala anterior de 1/128). En ese
+instante el nodo registra el ángulo mínimo del codo (fase de carga), el ángulo del codo en el
+lanzamiento, el ángulo mínimo de la rodilla, la inclinación del tronco y la altura de la muñeca.
+Cinco fotogramas después (\code{HS\_POST = 5}, 167~ms) calcula el ángulo de lanzamiento del balón
+y sus desplazamientos horizontal y vertical. El ángulo de lanzamiento usa una tabla de
+arcotangente de 65 entradas (\code{hs\_atan\_lut.h}), así que no se ejecuta ninguna operación de
+coma flotante en todo el firmware (\code{hoopsense\_core.c}).
+
+Las ocho características alimentan un perceptrón multicapa 8-8-1 con ReLU y 81 parámetros. Los
+pesos y sesgos son constantes int8 e int32 en \code{PROGMEM}; cada capa acumula en 32 bits y
+recuantiza con un multiplicador de 16 bits y un desplazamiento a la derecha, y la salida pasa por
+una tabla sigmoide de 256 entradas que devuelve una probabilidad de 0 a 100. Luego el nodo envía
+\code{R,prob,f0..f7,us} al anfitrión, donde \code{us} es el tiempo medido con \code{micros()}
+alrededor de la llamada que cierra el tiro, y escribe la probabilidad y el número de tiros en una
+LCD de 16×2.
+
+\subsection{Contexto y retroalimentación (carga)}
+
+En el anfitrión, cada tiro se indexa junto con sus ocho características. Con los tiros anotados
+de cada jugador se construye una referencia, y el panel de control (\path{dashboard/app.py})
+muestra las tres características con mayor desviación estandarizada $|z|$ (Sección VII). Un
+\emph{scraper} web añade como contexto los promedios actuales de la NBA en tiros de campo, triples
+y tiros libres.
+
+% =====================================================================
+\section{Arquitectura de hardware y análisis de no sobredimensionamiento}
+\label{sec:hardware}
+
+\subsection{Dispositivo objetivo}
+
+El Arduino Uno lleva un ATmega328P, un microcontrolador AVR RISC de 8 bits con arquitectura
+Harvard, 32 registros de propósito general de 8 bits, un multiplicador por hardware de dos ciclos
+y un reloj de 16~MHz en la placa [21]. Tiene un solo núcleo, sin caché, sin unidad de coma
+flotante y sin acelerador neuronal. Su memoria comprende 32~KB de Flash (32.256~B disponibles para
+el \emph{sketch} en el Uno; el resto se reserva para el \emph{bootloader}), 2~KB de SRAM para
+datos y pila, y 1~KB de EEPROM. Un segundo chip de la placa hace de puente USB--UART; no ejecuta
+código del proyecto, pero se alimenta de la misma fuente (Sección VIII-C). El diseño usa la USART
+para el enlace con el anfitrión, seis pines digitales para la LCD en modo de 4 bits, y los
+temporizadores para \code{micros()} y, en el programa de medición, para contar ciclos. El
+programa de energía también puede leer un sensor de corriente INA219 [22] por I$^2$C, pero las
+cifras reportadas se tomaron con un multímetro.
+
+\subsection{Interconexión}
+
+La Fig.~2 muestra el cableado. La LCD compatible con HD44780 usa D12 (RS), D11 (E) y D5, D4, D3 y
+D2 para las líneas de datos D4--D7, con RW a tierra. Para medir la energía, el Uno se alimenta por
+su pin VIN con una batería de 9~V, con un multímetro digital en serie en el cable positivo y
+tierra común. El USB y la LCD se desconectan mientras se lee la corriente, así que el regulador de
+la placa alimenta toda la placa.
+
+\begin{figure*}[t]
+  \centering
+  \includegraphics[width=\textwidth]{figuras/fig2_esquema_hardware.pdf}
+  \caption{Interconexión del hardware. La LCD HD44780 funciona en modo de 4 bits sobre D2--D5,
+  D11 y D12. Para medir la energía, una batería de 9~V alimenta el pin VIN del Uno a través de un
+  multímetro digital en serie (rango de 200~mA CC) con tierra común; el enlace USB lleva los
+  datos UART y, junto con la LCD, se desconecta mientras se lee la corriente. Los resultados de
+  energía están en la Sección~\ref{sec:energy}.}
+  \label{fig:hardware}
+\end{figure*}
+
+\subsection{Huella medida}
+
+Los firmwares se compilaron con \code{arduino-cli} para el objetivo \code{arduino:avr:uno} y se
+midieron con \code{avr-size}, tomando la Flash como \code{.text}~$+$~\code{.data} y la SRAM
+estática como \code{.data}~$+$~\code{.bss} (Fig.~3, Tabla~V). El firmware de inferencia usa
+6884~B de Flash (21,3~\%) y 699~B de SRAM (34,1~\%), y deja 1349~B para la pila. Compilar solo el
+núcleo con \code{avr-gcc -Os} muestra a dónde van los bytes: los pesos del modelo y la tabla
+sigmoide ocupan 368~B de Flash y nada de SRAM, la tabla de arcotangente 65~B, y el estado del
+núcleo (búfer circular, dos deques y búfer de paquete) 437~B de SRAM. Como comparación, el
+archivo TensorFlow Lite de enteros completos del mismo modelo (\code{hoopsense\_int8.tflite})
+ocupa 1952~B; se usa como verificación int8 independiente en el PC y no se guarda en la placa.
+
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=\columnwidth]{figuras/fig3_jerarquia_recursos.pdf}
+  \caption{Huella de memoria estática medida en el ATmega328P (Arduino Uno, 32.256~B de Flash
+  utilizables y 2048~B de SRAM), obtenida con \texttt{avr-size} sobre la compilación de
+  \texttt{arduino-cli}. La zona sombreada marca la franja de uso del 30 al 80~\%.}
+  \label{fig:resources}
+\end{figure}
+
+\subsection{Por qué esta placa}
+
+Los lineamientos del proyecto usan una regla práctica: por debajo del 30~\% de Flash y RAM, con
+una latencia muy inferior al requisito, debe explorarse un dispositivo más pequeño; por encima
+del 80~\%, uno más grande o más optimización. HoopSense usa el 21~\% de la Flash, la decisión toma
+como máximo el 1,88~\% del presupuesto del fotograma, e incluso el fotograma más cargado, que
+también actualiza la LCD, usa el 36~\% (Sección VIII), así que hay que examinar las opciones más
+pequeñas. La SRAM, al 34~\%, es el recurso que las limita.
+
+El ATtiny85 ofrece 8~KB de Flash y 512~B de SRAM [23]. Solo el estado del núcleo necesita 437~B,
+lo que dejaría unos 75~B para la pila, el controlador de la LCD y los búferes serie; además, el
+chip no tiene USART por hardware, así que el enlace a 115\,200 baudios tendría que hacerse por
+\emph{bit-banging}, y el firmware actual ocuparía el 84~\% de su Flash antes de cualquier
+\emph{bootloader}. El ATmega168, con el mismo núcleo, 16~KB de Flash y 1~KB de SRAM [21], se
+acerca más: los 699~B de datos estáticos llenarían el 68~\% de su SRAM y dejarían 325~B para la
+pila. No lo probamos y mantuvimos el 328P por el margen de pila.
+
+Un dispositivo más grande queda sobredimensionado. Un ESP32-S3 tiene 512~KB de SRAM interna
+[24], así que los mismos 699~B usarían cerca del 0,13~\%; una Raspberry Pi Zero 2~W tiene 512~MB de
+RAM [25]. Ambos ejecutarían además un núcleo de 32 o 64 bits a más de diez veces la frecuencia de
+reloj, para un modelo de 81 parámetros que ya termina en menos de 1~ms en el 328P.
+
+% =====================================================================
+\section{Adquisición de datos, protocolo del conjunto de datos y modelo TinyML}
+\label{sec:data}
+
+\subsection{Protocolo de captura}
+
+El protocolo sitúa la cámara a 5~m del tirador, a 1,5~m de altura y perpendicular a la línea de
+tiro, con el objetivo 1× y la exposición y el enfoque bloqueados. La canasta queda a la derecha
+del encuadre; si un tirador mira a la izquierda, el anfitrión invierte las coordenadas
+horizontales. Cada clip lleva un CSV con una fila por intento. Los tres tiradores se grabaron con
+teléfonos y configuraciones distintos: S01 a 1080p y 60 fotogramas/s, S02 a 1080p y
+30 fotogramas/s, y S03 a 2160p y 30 fotogramas/s; todos los clips se guardan en H.264 para que el
+mismo archivo abra en los dos equipos de desarrollo. Los videos se quedan en el equipo de
+captura; solo se versionan los números derivados y los archivos de paquetes. Cuatro clips de S01
+que resultaron ser copias de otro se movieron a una carpeta de excluidos antes del etiquetado. La
+Tabla II resume el conjunto de datos resultante.
+
+\begin{table}[t]
+\caption{Conjunto de datos por tirador (etiquetas del primer anotador)}
+\label{tab:dataset}
+\centering
+\setlength{\tabcolsep}{3.5pt}
+\begin{tabular}{@{}lrrrrl@{}}
+\toprule
+Tirador & Clips & Detecciones & Anotados & Fallados & Rol \\
+\midrule
+S01 & 6 & 5 & 1 & 4 & Entrenamiento \\
+S02 & 63 & 60 & 25 & 35 & Entrenamiento \\
+S03 & 72 & 92 & 40 & 34 & Prueba \\
+\midrule
+Total & 141 & 157 & 66 & 73 & \\
+\bottomrule
+\end{tabular}
+
+\vspace{2pt}
+\footnotesize Las 18 detecciones de S03 que no son tiros no llevan etiqueta 0/1.
+\end{table}
+
+\subsection{Detección del lanzamiento y características}
+
+La regla de lanzamiento (Sección IV) se ejecuta solo en el nodo de borde; el anfitrión nunca
+decide cuándo empieza un tiro. La Tabla III lista las ocho características. Como los ángulos
+mínimos del codo y la rodilla se toman sobre la ventana de 40 fotogramas, una deque monótona
+mantiene cada mínimo actualizado para que la instantánea en el lanzamiento cueste $O(1)$.
+
+\begin{table}[t]
+\caption{Las ocho características calculadas en el nodo de borde}
+\label{tab:features}
+\centering
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{@{}cp{7.6cm}@{}}
+\toprule
+\# & Característica \\
+\midrule
+f0 & Ángulo mínimo del codo en la ventana de 40 fotogramas (carga) \\
+f1 & Ángulo del codo en el lanzamiento \\
+f2 & Ángulo mínimo de la rodilla en la ventana (flexión máxima) \\
+f3 & Inclinación del tronco en el lanzamiento ($128+$grados) \\
+f4 & Altura de la muñeca en el lanzamiento (1/64 de la estatura) \\
+f5 & Ángulo de salida del balón (tabla de arcotangente) \\
+f6 & Desplazamiento horizontal del balón tras 5 fotogramas ($128+\Delta x$) \\
+f7 & Desplazamiento vertical del balón tras 5 fotogramas ($128+\Delta y$) \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Etiquetado y acuerdo}
+
+Cada detección la etiquetan por separado los dos autores con una herramienta
+(\path{pc/etiquetar.py}) que reproduce los fotogramas alrededor del lanzamiento en el video de
+control, con la etiqueta previa y la salida del modelo ocultas. Los anotadores marcan anotado,
+fallado o falsa detección, y confirman o corrigen el fotograma de lanzamiento. El acuerdo se mide
+con el kappa de Cohen [26] y se interpreta con la escala de Landis y Koch [27]; los desacuerdos se
+resuelven en conjunto y el archivo de consenso reemplaza las etiquetas originales, que se guardan
+como respaldo. El segundo anotador etiquetó S03 después de un ajuste que oculta por completo la
+salida del modelo, así que S03 es la serie totalmente ciega. Una regla de consenso cubre los clips
+que terminan pronto: si el clip se corta justo después de que el balón toca el aro o el tablero,
+pero su trayectoria descendente dentro del cilindro sobre el aro deja claro que entró, el tiro se
+etiqueta como anotado (1); el clip se descarta solo si termina antes de que el balón llegue al
+plano del aro o si el resultado es realmente ambiguo.
+
+\subsection{Partición}
+
+Los tiros se agrupan por código de tirador. Con tres tiradores, el último (S03) se reserva
+completo para la prueba, así que el modelo nunca se evalúa con una persona que ya vio: S01 y S02
+aportan 65 tiros de entrenamiento y S03, 74 de prueba (40 anotados y 34 fallados). Las detecciones
+sin etiqueta 0/1 (las 18 falsas detecciones) se ignoran. Con solo 65 tiros de entrenamiento, un
+bloque fijo de validación dejaría muy pocos para entrenar, así que se usa validación cruzada
+estratificada de cinco particiones, repetida cinco veces, sobre los tiradores de entrenamiento.
+La configuración se fijó de antemano (ocho unidades ocultas, 400 épocas, tasa de aprendizaje
+0,01, peso L2 de $10^{-3}$) y no se ajustó nada con las particiones de validación; S03 queda
+intacto como conjunto de prueba. Los pesos de clase compensan el desbalance entre anotados y
+fallados, y los resultados se reportan con F1 macro y AUC además de la exactitud.
+
+\subsection{Modelo, cuantización y verificación}
+
+El MLP se entrena en Keras (Adam, entropía cruzada binaria, regularización L2, pesos de clase) con
+características estandarizadas; luego la estandarización se incorpora a la primera capa para que
+la red procese directamente $(f - 128)/32$. Los pesos se cuantizan a int8 por tensor y los sesgos
+a int32, y cada paso de recuantización se expresa como un multiplicador de 16 bits y un
+desplazamiento, el esquema solo entero de [15]. El mismo modelo plegado también se convierte con
+TensorFlow Lite a un archivo de enteros completos (entrada y salida int8, calibrado con los tiros
+de entrenamiento). Ese archivo usa su propia cuantización, con escalas por canal y un punto cero
+en la entrada, y se evalúa con el intérprete de TensorFlow Lite en el PC como una versión int8
+independiente. TensorFlow Lite Micro [13], hoy LiteRT for Microcontrollers, no se usa en la placa
+porque está escrito en C++17, requiere una plataforma de 32 bits y su entorno de ejecución
+principal ocupa unos 16~KB en un Arm Cortex-M3 [14]; el ATmega328P es un dispositivo de 8 bits con
+2~KB de SRAM.
+
+La verificación tiene tres niveles. Primero, el núcleo en C compilado para el PC y una referencia
+en Python (\code{hoopsense\_ref.py}) reciben los mismos flujos de paquetes. Segundo, el script de
+evaluación calcula las métricas int8 con esa referencia, que reproduce la aritmética del
+firmware, y las compara con el modelo float32. Tercero, los archivos de paquetes se reproducen en
+la placa física y sus respuestas se comparan línea por línea con la referencia
+(\path{pc/compare_run.py}).
+
+% =====================================================================
+\section{Estructuras de datos y web scraping contextual}
+\label{sec:ds}
+
+La Tabla IV resume las estructuras añadidas sobre el conjunto de datos. Ninguna usa mapas hash
+ni montículos del lenguaje.
+
+\subsection{Búfer circular con deque monótona de mínimos (borde)}
+
+El nodo guarda los últimos $W = 40$ fotogramas de seis bytes cada uno en un arreglo circular de
+asignación estática. Insertar un fotograma sobrescribe el más antiguo en tiempo $O(1)$ sin
+asignación dinámica, algo importante en una SRAM de 2~KB, donde la fragmentación del \emph{heap}
+sería fatal. Dos deques monótonas de índices de fotograma mantienen los mínimos actuales de los
+ángulos del codo y la rodilla: cada fotograma nuevo expulsa los índices que salieron de la
+ventana y los que tienen un valor no menor que el nuevo, así que cada índice entra y sale como
+máximo una vez y el costo es $O(1)$ amortizado por fotograma. Un contador de fotogramas de
+16 bits que vuelve a cero en 64.000 (un múltiplo de $W$) mantiene válida la aritmética de índices
+indefinidamente.
+
+\subsection{Tabla hash con FNV-1a y encadenamiento separado (anfitrión)}
+
+El panel de control indexa los tiros por la clave \code{serie\#tiro} y las referencias de los
+jugadores por el código de tirador. Las claves se transforman con FNV-1a de 32 bits [28], elegido
+frente al hash integrado porque es determinista entre procesos y sistemas operativos. Las
+colisiones se resuelven por encadenamiento separado en listas por cubeta, y la tabla duplica su
+arreglo de cubetas cuando el factor de carga supera 0,75. Búsqueda, inserción, actualización y
+eliminación cuestan $O(1)$ esperado y $O(n)$ en el peor caso [29]; la eliminación intercambia el
+par encontrado con el último de su cadena para no desplazar elementos. Las pruebas unitarias
+fuerzan colisiones totales con un hash constante y comparan 3000 operaciones aleatorias con un
+modelo de referencia simple.
+
+\subsection{Montículo de mínimos de tamaño $K$ (anfitrión)}
+
+Para cada tiro, el panel calcula $z_j = (f_j - \mu_j)/\sigma_j$ para las ocho características,
+donde $\mu_j$ y $\sigma_j$ vienen de los tiros anotados del propio jugador, y guarda los $K = 3$
+mayores $|z_j|$ en un montículo de mínimos basado en arreglo: la raíz es el menor de los valores
+retenidos y un valor nuevo la reemplaza solo si es mayor. La inserción cuesta $O(\log K)$ y la
+memoria $O(K)$; en un empate se conserva la característica que aparece primero, lo que hace
+estable la clasificación. Las tres entradas se convierten en las correcciones que ve el
+entrenador. El mismo montículo con $K = 5$ ordena los tiros de una sesión por
+$0{,}6\,p + 0{,}4\,s$, donde $p$ es la probabilidad del modelo y $s = 1/(1+\overline{|z|})$ es una
+puntuación de estabilidad angular sobre las cinco características angulares; recorrer $n$ tiros
+cuesta $O(n \log K)$.
+
+\subsection{Web scraping con caché de tiempo de vida}
+
+El \emph{scraper} lee la tabla de promedios de la liga de Basketball-Reference [30]. Antes de
+pedir la página analiza \code{robots.txt} y aborta si la ruta no está permitida; luego espera tres
+segundos, envía una sola solicitud con un User-Agent identificativo y extrae los porcentajes de
+tiros de campo, triples y tiros libres de la temporada más reciente. El resultado se escribe de
+forma atómica en una caché JSON con marca de tiempo y se reutiliza durante 24 horas. Si falla la
+red, se sirve la última caché aunque haya caducado, y si no existe ninguna, el panel muestra
+valores aproximados marcados como tales.
+
+Cada descarga exitosa se exporta además a un archivo versionado (\code{contexto\_scraping.json})
+con una huella SHA-256 de los datos. El número de versión solo aumenta cuando cambian los datos, y
+el archivo guarda el historial de las últimas diez versiones; entre el 15 y el 18 de noviembre de
+2026 registró tres versiones. Los valores de respaldo nunca se exportan.
+
+\begin{table}[t]
+\caption{Estructuras de datos y su complejidad}
+\label{tab:complexity}
+\centering
+\setlength{\tabcolsep}{3pt}
+\footnotesize
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{2.45cm}l>{\raggedright\arraybackslash}p{2.2cm}l@{}}
+\toprule
+Estructura & Dónde & Tiempo & Espacio \\
+\midrule
+Búfer circular ($W=40$) & Borde & inserción $O(1)$ & $O(W)$, estático \\
+Deque de mín. (2$\times$) & Borde & $O(1)$ amortizado\newline por fotograma & $O(W)$, estático \\
+Tabla hash (FNV-1a) & Anfitrión & $O(1)$ promedio,\newline $O(n)$ peor caso & $O(n+m)$ \\
+Montículo mín. ($K=3$, $K=5$) & Anfitrión & inserción $O(\log K)$ & $O(K)$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+% =====================================================================
+\section{Resultados experimentales}
+\label{sec:results}
+
+\subsection{Memoria}
+
+La Tabla V muestra la huella estática. El firmware de energía (\code{energia.ino}) es un programa
+aparte que ejecuta el mismo núcleo y los mismos pesos; es el que se usó para la medición de
+energía de la Sección VIII-C. Un tercer programa (\code{carga.ino}, 7286~B de Flash y 703~B de
+SRAM) añade un contador de ciclos al firmware de inferencia para medir la carga de CPU y no es el
+firmware desplegado.
+
+\begin{table}[t]
+\caption{Huella de memoria estática en el ATmega328P}
+\label{tab:memory}
+\centering
+\setlength{\tabcolsep}{3pt}
+\begin{tabular}{@{}lrr@{}}
+\toprule
+Elemento & Flash (B) & SRAM (B) \\
+\midrule
+Firmware de inferencia (\code{hoopsense.ino}) & 6884 (21,3~\%) & 699 (34,1~\%) \\
+Firmware de energía (\code{energia.ino}) & 6386 (19,8~\%) & 426 (20,8~\%) \\
+\midrule
+\multicolumn{3}{@{}l}{\textit{Núcleo compilado solo (\code{avr-gcc -Os})}} \\
+\quad Pesos del MLP y tabla sigmoide & 368 & 0 \\
+\quad Tabla de arcotangente & 65 & 0 \\
+\quad Estado del núcleo (\code{hs\_core\_t}) & -- & 437 \\
+\midrule
+SRAM libre para la pila (inferencia) & -- & 1349 \\
+Archivo TFLite int8 (verificación en PC) & 1952 & -- \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Latencia, ciclos y carga de la CPU}
+
+La latencia se midió en la placa con los pesos finales (commit \code{30757cb} del repositorio)
+reproduciendo los archivos de paquetes de S02 y S03, lo que produjo 152 respuestas de tiro. El
+firmware lee \code{micros()} (resolución de 4~µs) antes y después de \code{hs\_feed\_byte()} en el
+fotograma que cierra cada tiro, así que la cifra cubre la máquina de estados, las ocho
+características y la inferencia int8, y excluye la visión en el anfitrión y la transferencia
+serie. Una ejecución anterior ($n = 163$, S01--S03) mezclaba respuestas de una versión antigua del
+firmware y se descartó. La Tabla VI y la Fig.~4 presentan los resultados; el registro por tiro y
+la gráfica original están en \path{dataset/logs/latencia_inferencia.md} y
+\path{dataset/logs/latencia_inferencia.png}. Los ciclos de CPU se obtienen multiplicando la
+latencia por el reloj de 16~MHz.
+
+\begin{table}[t]
+\caption{Tiempo en la placa para cerrar un tiro (ATmega328P, 16~MHz)}
+\label{tab:latency}
+\centering
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{@{}lr@{}}
+\toprule
+Estadístico & Valor \\
+\midrule
+Tiros (S02--S03, pesos finales) & 152 \\
+Media ± DE & 546,6 ± 27,5~µs \\
+Mediana & 548,0~µs \\
+p95 / p99 & 592,0 / 607,9~µs \\
+Mínimo / máximo & 472 / 628~µs \\
+Ciclos de CPU, media / máximo & 8746 / 10.048 \\
+Presupuesto por fotograma a 30~fps & 33.333~µs \\
+Peor caso como fracción del fotograma & 1,88~\% \\
+Tiros por encima del presupuesto & 0 de 152 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=\columnwidth]{figuras/fig4_latencia.pdf}
+  \caption{Distribución del tiempo en la placa para cerrar un tiro en 152 respuestas (S02--S03,
+  pesos finales). Las clases miden 4~µs, la resolución de \texttt{micros()}. La línea continua
+  marca la media y las discontinuas los percentiles 95 y 99. Datos de
+  \texttt{dataset/logs/latencia\_inferencia.md}.}
+  \label{fig:latency}
+\end{figure}
+
+El peor caso, 628~µs, deja libres 32\,705~µs del fotograma de 33,3~ms, y ningún tiro se acercó al
+presupuesto. Solo el fotograma que cierra un tiro calcula las características y la inferencia;
+los demás solo analizan el paquete y actualizan la ventana.
+
+La latencia cubre la decisión, no la salida. Para medir la carga de CPU de todo el firmware,
+\code{carga.ino} ejecuta el código desplegado con un contador de ciclos. El Timer1, sin
+preescalador, cuenta los ciclos de reloj de \code{hs\_feed\_byte()} en los ocho bytes de cada
+fotograma, incluidas las interrupciones que caen dentro, y \code{micros()} mide la respuesta
+serie y la actualización de la LCD del fotograma que cierra un tiro. Se reprodujeron veinte
+archivos de paquetes de S03 a 30 fotogramas/s (Tabla VII); se procesaron todos los fotogramas y
+todas las respuestas coincidieron con la referencia. El conteo de ciclos da 531,6~µs para la
+decisión, coherente con la Tabla VI. Escribir las dos filas de 16 caracteres de la LCD por la
+interfaz de 4 bits y enviar la respuesta toma 11,5~ms, unas 22 veces la decisión, y lleva el
+fotograma más cargado al 36,4~\% del presupuesto. No se pierde ningún paquete, porque el siguiente
+llega 33,3~ms después y el búfer de recepción de 64 bytes guarda ocho. Con 220~µs por fotograma
+ordinario, la carga media al ritmo de tiros de estos clips es del 0,90~\%.
+
+\begin{table}[t]
+\caption{Tiempo de CPU por fotograma con el firmware desplegado (20 archivos de S03 a
+30~fotogramas/s)}
+\label{tab:load}
+\centering
+\setlength{\tabcolsep}{2pt}
+\begin{tabular}{@{}lr@{}}
+\toprule
+Magnitud & Valor \\
+\midrule
+Fotogramas enviados / procesados & 3722 / 3722 \\
+Respuestas idénticas a la referencia & 25 de 25 \\
+Fotograma sin tiro & 219,7 ± 27,4~µs (máx.\ 347,7) \\
+Fotograma que cierra un tiro: decisión & 531,6 ± 29,8~µs (máx.\ 579,1) \\
+\quad respuesta serie y LCD & 11.524 ± 43~µs (máx.\ 11.660) \\
+\quad total, fracción del fotograma & 12.055~µs, 36,2~\% (máx.\ 36,4~\%) \\
+Carga media de CPU (sin respuesta, LCD) & 0,90~\% (0,67~\%) \\
+Capacidad, fotogramas sin / con tiro & 4551 / 82 por s \\
+Solo el MLP, \code{hs\_infer()} & 268~µs, ${\approx}$3730 por s \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Energía}
+\label{sec:energy}
+
+Para la prueba de energía, el Uno ejecuta \code{energia.ino}, que usa el mismo núcleo y los mismos
+pesos y alterna cinco segundos de reposo con cinco segundos de inferencia continua. La placa se
+alimenta por su pin VIN con una batería de 9~V (GP Greencell), con un multímetro Truper MUT-830 en
+serie en el rango de 200~mA CC (resolución de 0,1~mA), tierra común, y el USB y la LCD
+desconectados (Fig.~2). La lectura alterna entre dos niveles cada cinco segundos, y un video de
+39~s de la pantalla del multímetro cubre cuatro cambios de fase. La energía por decisión de tiro
+es $E = P \cdot t$ con $P = V \cdot I$ y $t = 546{,}6$~µs, el tiempo medio para cerrar un tiro
+(Tabla VI), suponiendo corriente constante en ese tiempo; el valor total usa la corriente durante
+la inferencia y el neto, la diferencia con la corriente en reposo. La Tabla VIII presenta los
+resultados.
+
+\begin{table}[t]
+\caption{Corriente, potencia y energía en VIN (ATmega328P, 16~MHz)}
+\label{tab:energy}
+\centering
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{@{}lr@{}}
+\toprule
+Magnitud & Valor \\
+\midrule
+Tensión de alimentación en VIN (V) & 8,7 \\
+Corriente, reposo / inferencia (mA) & 39,5 / 44,0 \\
+\quad lecturas durante el video (mA) & 38,1--40,7 / 41,7--46,6 \\
+Potencia, reposo / inferencia (mW) & 343,6 / 382,8 \\
+Energía por decisión, total / neta (µJ) & 209,2 / 21,4 \\
+Solo el MLP (268~µs), total / neta (µJ) & 102,6 / 10,5 \\
+\bottomrule
+\end{tabular}
+
+\vspace{2pt}
+\footnotesize Valores a nivel de placa, de \path{dataset/logs/energia_banco.md}.
+\end{table}
+
+En el Uno, la misma fuente alimenta también el chip puente USB, el LED de encendido y el regulador
+lineal, así que la corriente en reposo es la de toda la placa. La inferencia añade 4,5~mA, y la
+energía neta de 21,4~µJ por decisión es la cifra que corresponde al clasificador. Ambas lecturas
+bajaron unas décimas de miliamperio durante el video; los rangos de la Tabla VIII incluyen esa
+deriva.
+
+\subsection{Fidelidad funcional}
+
+La Tabla IX reúne las comprobaciones entre el firmware, la referencia en Python y el modelo
+float32. En la placa, los 135 archivos de paquetes de S02 y S03 produjeron 152 respuestas, y todas
+coincidieron con la referencia en la probabilidad y en las ocho características. Estas
+152 respuestas incluyen los 74 tiros de prueba, así que las métricas int8 de la Tabla XI son
+también las de la placa. La cuantización cambió la clase predicha en 6 de los 74 tiros de prueba
+(91,9~\% de acuerdo) y dejó la exactitud igual, en 0,473; el AUC pasó de 0,543 (float32) a 0,505
+(int8). El archivo de TensorFlow Lite, ejecutado con su intérprete sobre los mismos 74 tiros,
+coincidió con el firmware en 67 (90,5~\%) y alcanzó una exactitud de 0,514 (Tabla XI); las dos
+versiones int8 difieren porque cuantizan de forma distinta (Sección VI), y la del firmware es la
+desplegada.
+
+\begin{table}[t]
+\caption{Comprobaciones de fidelidad funcional}
+\label{tab:fidelity}
+\centering
+\setlength{\tabcolsep}{3pt}
+\begin{tabular}{@{}p{5.6cm}r@{}}
+\toprule
+Comprobación & Resultado \\
+\midrule
+Núcleo en C vs.\ referencia en Python, 4 escenarios × 300 tiros simulados (probabilidad y 8
+características) & idéntico bit a bit \\
+Placa vs.\ referencia en Python, 135 archivos de paquetes de S02--S03, 152 respuestas
+(probabilidad y 8 características) & 152/152 idénticas \\
+Programa de medición de carga vs.\ referencia, 20 archivos de paquetes de S03 & 25/25
+idénticas \\
+Firmware int8 vs.\ float32, clase predicha en el conjunto de prueba S03 & 68/74 (91,9~\%) \\
+TFLite int8 vs.\ firmware int8, clase predicha en el conjunto de prueba S03 & 67/74 (90,5~\%) \\
+Puente en vivo vs.\ referencia (puerto serie virtual) & todas iguales \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Acuerdo entre anotadores}
+
+La Tabla X da el kappa de Cohen entre los dos anotadores sobre las 157 detecciones, con tres
+categorías (anotado, fallado y falsa detección). En S02, los diez desacuerdos fueron entre anotado
+y fallado, cinco en cada sentido. En S03 hubo cinco: dos entre anotado y fallado, y tres en los
+que un anotador marcó un fallado y el otro una falsa detección. En el fotograma de lanzamiento, el
+primer anotador mantuvo el fotograma del sistema en todos los tiros, así que solo son informativas
+las correcciones del segundo: el fotograma del sistema quedó a dos fotogramas o menos del suyo en
+135 de 136 tiros, por encima del criterio del proyecto de ocho de cada diez.
+
+\begin{table}[t]
+\caption{Acuerdo entre anotadores (kappa de Cohen)}
+\label{tab:kappa}
+\centering
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{@{}lrrrl@{}}
+\toprule
+Serie & $n$ & $P_o$ & $\kappa$ & Landis--Koch \\
+\midrule
+S01 & 5 & 100,0~\% & 1,0000 & casi perfecto \\
+S02 & 60 & 83,3~\% & 0,6571 & sustancial \\
+S03 (totalmente ciega) & 92 & 94,6~\% & 0,9151 & casi perfecto \\
+\midrule
+Todas & 157 & 90,4~\% & 0,8411 & casi perfecto \\
+\bottomrule
+\end{tabular}
+
+\vspace{2pt}
+\footnotesize S01 tiene solo cinco detecciones, así que su kappa pesa poco.
+\end{table}
+
+\subsection{Evaluación con el tirador reservado}
+
+La Tabla XI reporta el conjunto de prueba S03 (74 tiros, 40 anotados y 34 fallados) con un umbral
+de decisión de 0,5, frente a dos referencias entrenadas con los mismos 65 tiros: la clase
+mayoritaria del entrenamiento (fallado) y una regresión logística con las mismas ocho
+características estandarizadas. El modelo int8 predijo 29 tiros como anotados, 15 de ellos
+correctamente, y no detectó 25 de los 40 tiros anotados.
+
+\begin{table}[t]
+\caption{Evaluación con el tirador reservado (S03, $n=74$)}
+\label{tab:eval}
+\centering
+\setlength{\tabcolsep}{3pt}
+\begin{tabular}{@{}lccc@{}}
+\toprule
+Modelo & Exactitud (IC 95~\%) & F1 macro & AUC \\
+\midrule
+MLP int8 (firmware) & 0,473 (0,36--0,59) & 0,471 & 0,505 \\
+MLP float32 & 0,473 (0,36--0,59) & 0,465 & 0,543 \\
+TFLite int8 (\code{.tflite}) & 0,514 (0,40--0,62) & 0,510 & 0,520 \\
+Regresión logística & 0,486 (0,38--0,60) & 0,368 & 0,668 \\
+Clase mayoritaria (fallado) & 0,459 (0,35--0,57) & 0,315 & 0,500 \\
+\bottomrule
+\end{tabular}
+
+\vspace{2pt}
+\footnotesize Intervalos de Wilson. Entrenamiento: S01 y S02, 65 tiros.
+\end{table}
+
+El script de evaluación también recalcula las características con la lógica de la placa cuando
+la ventana tras el lanzamiento se acorta de cinco fotogramas a uno (Tabla XII). El modelo int8
+desplegado, entrenado con cinco fotogramas, alcanza su máximo con dos fotogramas (67~ms) y una
+exactitud de 0,581, y una regresión logística reentrenada para cada ventana se mantiene entre
+0,473 y 0,486.
+
+\begin{table}[t]
+\caption{Exactitud y F1 macro según los fotogramas tras el lanzamiento (S03, $n=74$)}
+\label{tab:window}
+\centering
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{@{}rrcccc@{}}
+\toprule
+ & & \multicolumn{2}{c}{int8, desplegado} & \multicolumn{2}{c}{Logística, reentrenada} \\
+\cmidrule(lr){3-4}\cmidrule(l){5-6}
+Fotogramas & ms & Exact. & F1 & Exact. & F1 \\
+\midrule
+1 & 33 & 0,554 & 0,426 & 0,473 & 0,405 \\
+2 & 67 & 0,581 & 0,492 & 0,473 & 0,361 \\
+3 & 100 & 0,541 & 0,537 & 0,486 & 0,414 \\
+4 & 133 & 0,446 & 0,387 & 0,486 & 0,385 \\
+5 & 167 & 0,473 & 0,471 & 0,486 & 0,368 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Contexto obtenido por scraping}
+
+La Tabla XIII muestra los promedios de la liga de la última exportación versionada, que el panel
+muestra junto a los porcentajes del propio jugador.
+
+\begin{table}[t]
+\caption{Promedios de la NBA usados como contexto (temporada 2026--27)}
+\label{tab:nba}
+\centering
+\begin{tabular}{@{}lr@{}}
+\toprule
+Estadístico & Valor \\
+\midrule
+Porcentaje de tiros de campo (FG\%) & 45,9~\% \\
+Porcentaje de triples (3P\%) & 35,2~\% \\
+Porcentaje de tiros libres (FT\%) & 77,9~\% \\
+\bottomrule
+\end{tabular}
+
+\vspace{2pt}
+\footnotesize Obtenidos de [30] el 18 de noviembre de 2026 (versión~3 de la exportación), al
+inicio de la temporada.
+\end{table}
+
+% =====================================================================
+\section{Discusión y limitaciones}
+\label{sec:limits}
+
+\subsection{Generalización a un tirador nuevo}
+
+Los resultados del hardware y los del modelo apuntan en direcciones distintas. El paso de
+decisión usa una quinta parte de la Flash y un tercio de la SRAM y termina en 0,628~ms como
+máximo, pero con un tirador que no ha visto, el modelo int8 ordena los tiros anotados y fallados
+al nivel del azar (AUC 0,505) y su exactitud es cercana a la de la clase mayoritaria. La regresión
+logística ordena mejor (AUC 0,668), lo que sugiere que las ocho características llevan algo de
+información sobre el resultado; sin embargo, con un umbral de 0,5 solo predice dos tiros como
+anotados (F1 macro 0,368), así que sus puntuaciones no están calibradas para el nuevo tirador. El
+máximo de 0,581 con dos fotogramas son 8 aciertos más de 74 que el resultado con cinco fotogramas
+y queda dentro del intervalo del 95~\% de ese resultado (0,36--0,59), así que no demuestra que una
+ventana más corta sea mejor.
+
+La validación con los tiradores de entrenamiento da el mismo panorama. En las 25 particiones, el
+MLP alcanzó una exactitud de 0,396 ± 0,128 y un AUC de 0,342 ± 0,144, por debajo de la clase
+mayoritaria de esos tiros (0,600). Con etiquetas barajadas, las mismas particiones con regresión
+logística dan un AUC medio de 0,499 y un rango del 95~\% de 0,31--0,67, así que los valores por
+debajo de 0,5 están dentro del azar en particiones de 13 tiros. La configuración fija no aprende
+una regla que se sostenga ni siquiera entre los tiros de las personas con las que se entrenó.
+
+Otros análisis que no tocan el modelo desplegado acotan la causa
+(\path{training/analisis_generalizacion.md}). Con las etiquetas de consenso, el modelo int8 pasa
+de un AUC de 0,505 a 0,538 en S03 ($n = 71$), así que los cambios de etiqueta no explican el
+resultado. Una regresión logística entrenada con dos tiradores ordena al tercero un poco por
+encima del azar sea cual sea el tirador reservado (AUC 0,597 para S03 y 0,607 para S02), pero su
+umbral no se transfiere. Las características del vuelo del balón llevan la señal más clara. Solo
+el desplazamiento vertical tras el lanzamiento alcanza un AUC de 0,661 dentro de S02 y de 0,699
+dentro de S03, pero 0,586 al juntar a los tiradores, lo que apunta a un cambio entre personas y
+cámaras.
+
+Varios factores limitan la generalización. El modelo vio 65 tiros de entrenamiento de dos
+personas, y una de ellas aportó solo cinco. Además, el tirador de prueba se grabó con otro
+teléfono, otra resolución y otra frecuencia de fotogramas, así que el cambio mezcla a la persona
+con la cámara. Las 157 detecciones están por debajo de los 200--300 tiros previstos en la
+propuesta. Una sola cámara lateral da ángulos 2D que dependen del punto de vista, y el detector
+pierde el balón con el desenfoque de movimiento y la oclusión parcial por el cuerpo.
+
+\subsection{Etiquetas usadas para el entrenamiento}
+
+El modelo y las métricas de las Tablas XI y XII usan las etiquetas que asignó el primer anotador
+antes del consenso. El consenso cambió 15 de esas etiquetas (12 cambios entre anotado y fallado y
+3 tiros reclasificados como falsas detecciones). En las particiones de validación las etiquetas
+sí influyen: dentro de S02, una regresión logística alcanza un AUC de 0,597 con las etiquetas de
+consenso y de 0,448 con las del primer anotador. Reentrenar con las etiquetas de consenso
+invalidaría las mediciones en la placa, todas tomadas con los pesos desplegados, y decidirlo
+después de ver al tirador de prueba sesgaría la evaluación, así que queda para la siguiente
+iteración.
+
+\subsection{LCD y demostración}
+
+La LCD de 16×2 muestra la probabilidad y el número de tiros en cada tiro; se comprobó en el banco
+con el firmware final, que reprodujo la respuesta de referencia. Su actualización es el paso más
+costoso del fotograma más cargado (Tabla VII). La demostración muestra además cada respuesta en
+el panel web (\path{dashboard/app.py}) y en la traza serie, que llevan la misma probabilidad y las
+mismas características. La placa recibe paquetes del puente de visión en vivo o de los archivos de
+paquetes grabados que se usaron en la medición de latencia.
+
+% =====================================================================
+\section{Conclusiones y trabajo futuro}
+
+El paso de decisión de un sistema de retroalimentación de tiros cabe con margen de sobra en un
+microcontrolador de 8 bits. El firmware de inferencia, incluido el controlador de la LCD, usa el
+21~\% de la Flash y el 34~\% de la SRAM de un ATmega328P sin código de coma flotante, cierra un
+tiro en 546,6 ± 27,5~µs en promedio y en 628~µs en el peor de 152 casos, y sus respuestas
+coinciden bit a bit con una referencia de alto nivel. La carga media de CPU es del 0,90~\%, e
+incluso el fotograma que también actualiza la LCD usa el 36~\% del presupuesto de 33,3~ms. Con una
+batería de 9~V, una decisión de tiro cuesta 209~µJ a nivel de placa y 21,4~µJ por encima del
+reposo. La SRAM es el recurso que descarta dispositivos más pequeños como el ATtiny85, y una placa
+más grande dejaría casi toda su memoria sin usar en esta tarea. Los dos anotadores alcanzaron
+$\kappa = 0{,}841$ en 157 detecciones y 0,915 en la serie totalmente ciega.
+
+La parte predictiva no está resuelta. Con un tirador reservado y en las particiones de
+validación, el modelo int8 rinde al nivel del azar, y solo la referencia logística muestra una
+señal débil para ordenar los tiros. Los siguientes pasos son reentrenar con las etiquetas de
+consenso y características normalizadas por jugador, como ya hace el panel con las puntuaciones
+$z$; grabar más tiradores con el mismo teléfono y la misma configuración, hasta los 200--300 tiros
+previstos, para poder reservar un tirador completo para validación; calibrar el umbral de
+decisión por jugador; actualizar solo los caracteres de la LCD que cambian, para acortar el
+fotograma más cargado; probar el ATmega168 como objetivo más pequeño, y añadir perfiles de
+referencia extraídos de video profesional con el mismo flujo. El código, el firmware, las
+características derivadas y los registros de medición están disponibles a solicitud de los
+autores.
+
+% =====================================================================
+\begin{thebibliography}{99}
+
+\bibitem{cabarkapa2022made}
+D.~Cabarkapa, A.~C. Fry, D.~V. Cabarkapa, C.~A. Myers, G.~T. Jones, N.~M. Philipp, D.~Yu y
+M.~A. Deane, «Diferencias en las características biomecánicas entre tiros en suspensión anotados y
+fallados en jugadores masculinos de baloncesto», \emph{Biomechanics}, vol.~2, n.º~3,
+pp.~352--360, 2022, doi: 10.3390/biomechanics2030028.
+
+\bibitem{cabarkapa2022distance}
+D.~Cabarkapa \emph{et~al.}, «Impacto de la distancia y del nivel de destreza en la cinemática del
+tiro en jugadores profesionales masculinos de baloncesto», \emph{J. Funct. Morphol. Kinesiol.},
+vol.~7, n.º~4, art. n.º~78, 2022, doi: 10.3390/jfmk7040078.
+
+\bibitem{okazaki2015review}
+V.~H.~A. Okazaki, A.~L.~F. Rodacki y M.~N. Satern, «Una revisión sobre el tiro en suspensión en
+baloncesto», \emph{Sports Biomech.}, vol.~14, n.º~2, pp.~190--205, 2015.
+
+\bibitem{noah}
+Noah Basketball, «¿Un arco más alto es realmente mejor?», blog de Noah Basketball, 3 dic. 2017.
+Consultado: 25 nov. 2026. [En línea]. Disponible en:
+\url{https://www.noahbasketball.com/blog/is-a-higher-arc-really-better}
+
+\bibitem{homecourt}
+NEX Team Inc., «HomeCourt: entrenamiento de baloncesto», App Store, 2017--2022. Consultado:
+25 nov. 2026. [En línea]. Disponible en:
+\url{https://apps.apple.com/us/app/homecourt-basketball-training/id1258520424}
+
+\bibitem{homecourtfaq}
+NEX Team Inc., «Acerca de las suscripciones», preguntas frecuentes de HomeCourt. Consultado:
+25 nov. 2026. [En línea]. Disponible en: \url{https://homecourt.ai/faq/subscription}
+
+\bibitem{fox2020}
+J.~L. Fox, A.~Scanlan, C.~Sargent y R.~Stanton, «Una encuesta sobre los enfoques de monitoreo de
+jugadores y el uso de microsensores en el baloncesto», \emph{J. Hum. Sport Exerc.}, vol.~15,
+n.º~1, pp.~230--240, 2020, doi: 10.14198/jhse.2020.151.20.
+
+\bibitem{shah2016}
+R.~Shah y R.~Romijnders, «Aplicación del aprendizaje profundo a las trayectorias del baloncesto»,
+arXiv:1608.03793, 2016.
+
+\bibitem{li2024}
+X.~Li y J.~Hua, «Predicción de aciertos en tiros de baloncesto desde un punto fijo basada en un
+algoritmo de estimación de la pose humana», \emph{Informatica}, vol.~48, n.º~8, pp.~17--34, 2024,
+doi: 10.31449/inf.v48i8.5781.
+
+\bibitem{gowda2024}
+M.~S. Gowda, S.~D. Shindhe y S.~N. Omkar, «Predicción de tiros libres en baloncesto mediante
+detección de objetos y visión por computador», en \emph{Computer Vision and Image Processing
+(CVIP 2023)}, Commun. Comput. Inf. Sci. Cham, Suiza: Springer, 2024, pp.~515--528,
+doi: 10.1007/978-3-031-58174-8\_43.
+
+\bibitem{luo2024}
+Y.~Luo, Y.~Peng y J.~Yang, «Sistema de análisis de la postura en el tiro libre y de predicción de
+la probabilidad de acierto basado en aprendizaje profundo», \emph{Int. J. Adv. Comput. Sci.
+Appl.}, vol.~15, n.º~4, 2024, doi: 10.14569/IJACSA.2024.0150496.
+
+\bibitem{warden2019}
+P.~Warden y D.~Situnayake, \emph{TinyML: aprendizaje automático con TensorFlow Lite en Arduino y
+microcontroladores de ultrabajo consumo}. Sebastopol, CA, EE.~UU.: O'Reilly Media, 2019.
+
+\bibitem{david2021}
+R.~David \emph{et~al.}, «TensorFlow Lite Micro: aprendizaje automático embebido para sistemas
+TinyML», en \emph{Proc. Mach. Learn. Syst. (MLSys)}, 2021.
+
+\bibitem{litertmcu}
+Google AI Edge, «LiteRT para microcontroladores», documentación de LiteRT. Consultado:
+25 nov. 2026. [En línea]. Disponible en:
+\url{https://ai.google.dev/edge/litert/microcontrollers/overview}
+
+\bibitem{jacob2018}
+B.~Jacob \emph{et~al.}, «Cuantización y entrenamiento de redes neuronales para una inferencia
+eficiente solo con aritmética entera», en \emph{Proc. IEEE/CVF Conf. Comput. Vis. Pattern
+Recognit. (CVPR)}, 2018, pp.~2704--2713.
+
+\bibitem{lugaresi2019}
+C.~Lugaresi \emph{et~al.}, «MediaPipe: un marco para construir canalizaciones de percepción»,
+arXiv:1906.08172, 2019.
+
+\bibitem{bazarevsky2020}
+V.~Bazarevsky, I.~Grishchenko, K.~Raveendran, T.~Zhu, F.~Zhang y M.~Grundmann, «BlazePose:
+seguimiento de la pose corporal en tiempo real en el dispositivo», arXiv:2006.10204, 2020.
+
+\bibitem{ultralytics}
+G.~Jocher, A.~Chaurasia y J.~Qiu, «Ultralytics YOLOv8», versión 8.0.0, ene. 2023. Consultado:
+25 nov. 2026. [En línea]. Disponible en: \url{https://github.com/ultralytics/ultralytics}
+
+\bibitem{redmon2016}
+J.~Redmon, S.~Divvala, R.~Girshick y A.~Farhadi, «You Only Look Once: detección de objetos
+unificada y en tiempo real», en \emph{Proc. IEEE Conf. Comput. Vis. Pattern Recognit. (CVPR)},
+2016, pp.~779--788.
+
+\bibitem{lin2014}
+T.-Y. Lin \emph{et~al.}, «Microsoft COCO: objetos comunes en contexto», en \emph{Proc. Eur. Conf.
+Comput. Vis. (ECCV)}, 2014, pp.~740--755.
+
+\bibitem{atmega328p}
+Microchip Technology, «Hoja de datos megaAVR ATmega48A/PA/88A/PA/168A/PA/328/P», DS40002061B,
+2020. Consultado: 25 nov. 2026. [En línea]. Disponible en: \url{https://www.microchip.com/DS40002061}
+
+\bibitem{ina219}
+Texas Instruments, «INA219: monitor bidireccional de corriente y potencia con deriva cero e
+interfaz I$^2$C», hoja de datos SBOS448G, ago. 2008, rev. dic. 2015. Consultado: 25 nov. 2026.
+[En línea]. Disponible en: \url{https://www.ti.com/product/INA219}
+
+\bibitem{attiny85}
+Atmel Corp., «Hoja de datos ATtiny25/V, ATtiny45/V, ATtiny85/V», rev. 2586Q--AVR--08/2013,
+ago. 2013. Consultado: 25 nov. 2026. [En línea]. Disponible en:
+\url{https://www.microchip.com/en-us/product/ATtiny85}
+
+\bibitem{esp32s3}
+Espressif Systems, «Hoja de datos de la serie ESP32-S3», versión 2.1. Consultado: 25 nov. 2026.
+[En línea]. Disponible en: \url{https://www.espressif.com/documentation/esp32-s3_datasheet_en.pdf}
+
+\bibitem{rpizero2w}
+Raspberry Pi Ltd., «Ficha de producto de la Raspberry Pi Zero 2 W», 2021. Consultado:
+25 nov. 2026. [En línea]. Disponible en:
+\url{https://datasheets.raspberrypi.com/rpizero2/raspberry-pi-zero-2-w-product-brief.pdf}
+
+\bibitem{cohen1960}
+J.~Cohen, «Un coeficiente de acuerdo para escalas nominales», \emph{Educ. Psychol. Meas.},
+vol.~20, n.º~1, pp.~37--46, 1960.
+
+\bibitem{landis1977}
+J.~R. Landis y G.~G. Koch, «La medición del acuerdo entre observadores para datos categóricos»,
+\emph{Biometrics}, vol.~33, n.º~1, pp.~159--174, 1977.
+
+\bibitem{fnv}
+L.~C. Noll, K.-P. Vo, D.~Eastlake~3rd y T.~Hansen, «El algoritmo de hash no criptográfico FNV»,
+RFC~9923, feb. 2026, doi: 10.17487/RFC9923.
+
+\bibitem{cormen2009}
+T.~H. Cormen, C.~E. Leiserson, R.~L. Rivest y C.~Stein, \emph{Introducción a los algoritmos},
+3.ª~ed. Cambridge, MA, EE.~UU.: MIT Press, 2009.
+
+\bibitem{bbref}
+Sports Reference LLC, «Promedios de la liga NBA por partido», Basketball-Reference. Consultado:
+18 nov. 2026. [En línea]. Disponible en:
+\url{https://www.basketball-reference.com/leagues/NBA_stats_per_game.html}
+
+\end{thebibliography}
+
+\end{document}
