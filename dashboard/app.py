@@ -966,6 +966,12 @@ def pagina(lista, resumen, refs_nba, jugador=None, auto=None, contexto=None):
 def crear_manejador(patron, sin_red):
     class Manejador(BaseHTTPRequestHandler):
         def do_GET(self):
+            # Solo se atiende a este mismo equipo. Una página externa que apunte su dominio
+            # a 127.0.0.1 llega con otro Host y recibe 403, así no puede leer el tablero.
+            host = (self.headers.get("Host") or "").rsplit(":", 1)[0].strip("[]").lower()
+            if host not in ("127.0.0.1", "localhost", "::1"):
+                self.send_error(403)
+                return
             u = urlparse(self.path)
             if u.path != "/":
                 self.send_error(404)

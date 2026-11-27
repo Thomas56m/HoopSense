@@ -12,6 +12,7 @@ import sys
 import tempfile
 import threading
 import unittest
+import urllib.error
 import urllib.request
 from http.server import ThreadingHTTPServer
 from pathlib import Path
@@ -324,6 +325,20 @@ class PruebasTop5(unittest.TestCase):
         self.assertIn("Comparativa por zona", cuerpo)
         self.assertIn("Top 5 tiros de la sesión", cuerpo)
         self.assertIn('content="3"', cuerpo)
+
+    def test_servidor_rechaza_otro_host(self):
+        srv = ThreadingHTTPServer(("127.0.0.1", 0), app.crear_manejador(self.patron, True))
+        hilo = threading.Thread(target=srv.serve_forever, daemon=True)
+        hilo.start()
+        try:
+            url = f"http://127.0.0.1:{srv.server_address[1]}/"
+            req = urllib.request.Request(url, headers={"Host": "ejemplo.com"})
+            with self.assertRaises(urllib.error.HTTPError) as cm:
+                urllib.request.urlopen(req, timeout=5)
+        finally:
+            srv.shutdown()
+            srv.server_close()
+        self.assertEqual(cm.exception.code, 403)
 
 
 if __name__ == "__main__":
